@@ -7,8 +7,8 @@ una versión basta reemplazar el archivo aquí y actualizar esta tabla.
 
 | JAR | Versión | Uso | Proyecto | Licencia |
 |---|---|---|---|---|
-| `fastexcel` | 0.20.2 | **Directo**: escribe los reportes `.xlsx` (`reporting/`) | https://github.com/dhatim/fastexcel | **Sin verificar**: el JAR no la declara; confirmar en el `LICENSE` del repositorio antes de redistribuir |
-| `fastexcel-reader` | 0.20.2 | **Directo**: lee catálogo y ACES (`parsers/`) | https://github.com/dhatim/fastexcel | **Sin verificar** (igual que `fastexcel`) |
+| `fastexcel` | 0.20.2 | **Directo**: escribe los reportes `.xlsx` (`reporting/`) | https://github.com/dhatim/fastexcel | Apache-2.0 (verificado 2026-11-26 en el `LICENSE` y el `pom.xml` padre del repositorio; el JAR no la declara) |
+| `fastexcel-reader` | 0.20.2 | **Directo**: lee catálogo y ACES (`parsers/`) | https://github.com/dhatim/fastexcel | Apache-2.0 (mismo repositorio y `pom.xml` padre que `fastexcel`) |
 | `opczip` | 1.2.0 | Dependencia de `fastexcel` (según su `pom`) | https://github.com/rzymek/opczip | Apache-2.0 (declarada en el `pom` del JAR) |
 | `aalto-xml` | 1.4.0 | Dependencia de `fastexcel-reader` (según su `pom`) | https://github.com/FasterXML/aalto-xml | Apache-2.0 (`Bundle-License` del JAR) |
 | `stax2-api` | 4.2.2 | Se asume dependencia de `aalto-xml` (no verificado) | https://github.com/FasterXML/stax2-api | BSD (`Bundle-License` del JAR) |
@@ -18,6 +18,9 @@ una versión basta reemplazar el archivo aquí y actualizar esta tabla.
 
 Notas:
 
+- Al añadir o cambiar una librería, actualizar también `THIRD-PARTY-LICENSES.md`
+  (raíz): `ant jar` lo copia a `dist/` junto con `licenses/`, y de ahí llega al
+  `.msi` y al zip portable.
 - "Directo" = importado desde `src/`; el resto no se importa en el código del proyecto.
 - Las licencias se leyeron de los metadatos de cada JAR; donde no existen, la
   tabla lo dice en lugar de suponerlo.

@@ -93,6 +93,12 @@
             <fileset dir="${lib.dir}" includes="*.jar"/>
         </copy>
         
+        <!-- Licencias de terceros: dist/ es la entrada de jpackage, así que llegan al .msi y al zip portable -->
+        <copy file="THIRD-PARTY-LICENSES.md" todir="${dist.dir}"/>
+        <copy todir="${dist.dir}/licenses">
+            <fileset dir="licenses"/>
+        </copy>
+
         <echo message="JAR empaquetado: ${dist.dir}/${project.name}.jar"/>
     </target>
     

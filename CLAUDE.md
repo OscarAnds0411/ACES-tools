@@ -38,7 +38,7 @@ java -cp "lib\*;$out" com.validador.aces.Launcher
 | Zip portable con Java incluido, sin WiX (`installer/validador-aces-portable.zip`) | `ant package-portable` |
 | Instalador `.msi` (`installer/`; requiere WiX 3.x; `-Djpackage.exe=ruta` si `jpackage` no está en el PATH) | `ant package-installer` |
 
-`package-*` requieren `jpackage` (JDK 14+). `installer.upgrade.uuid` en `build.xml` no debe cambiarse: identifica el producto para las actualizaciones del `.msi`.
+`ant jar` copia `THIRD-PARTY-LICENSES.md` y `licenses/` a `dist/`, así que ambos paquetes los incluyen (mantenerlos al día si cambia `lib/`). `package-*` requieren `jpackage` (JDK 14+). `installer.upgrade.uuid` en `build.xml` no debe cambiarse: identifica el producto para las actualizaciones del `.msi`.
 
 Línea base: **120 tests, todos pasan** (menos los omitidos si faltan los archivos reales). La consola de Windows puede mostrar `?` en lugar
 de acentos y símbolos; es solo la página de códigos, no un fallo.
