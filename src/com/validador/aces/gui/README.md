@@ -1,6 +1,13 @@
 # Paquete: gui
 
-Interfaz Swing (look and feel Nimbus). Punto de entrada: `com.validador.aces.Launcher`, que crea `MainWindow` y registra los paneles.
+Interfaz Swing. Punto de entrada: `com.validador.aces.Launcher`, que instala el look and feel (`Ui.installLookAndFeel()`, Nimbus con colores de la paleta), crea `MainWindow` y registra los paneles.
+
+## Paleta y diseño
+
+- La paleta está definida en `MainWindow` (`WHITE`, `MINE_SHAFT`, `FLUSH_ORANGE`, `SCI_BLUE`, etc.). Los grises neutros de fondos y bordes están en `Ui`.
+- Los botones y tarjetas no usan el color de fondo de Nimbus, porque Nimbus lo ignora en `JButton`. Por eso cada variante de `Ui.Button` se pinta con su propio relleno, borde y estados (hover, presionado, deshabilitado, foco).
+- El toolbar oscuro usa `Ui.Kind.DARK` (borde gris claro, texto claro) para que los botones sigan legibles sobre el fondo.
+- `MainWindow.px(...)` escala tamaños y espacios al DPI del monitor; úsalo en vez de números fijos.
 
 | Clase | Rol |
 |---|---|
@@ -12,6 +19,7 @@ Interfaz Swing (look and feel Nimbus). Punto de entrada: `com.validador.aces.Lau
 | `AuditPanel` | Historial de auditorías de la sesión; exporta a CSV |
 | `ConfigDialog` | Configuración: máximo de filas de la tabla y directorio de exportación (`~/.validador_aces_config.properties`) |
 | `FileDialogHelper` | Selector de archivos `.xlsx` con directorio recordado; hoy solo lo usa `AuditPanel` |
+| `Ui` | Kit visual compartido: botones (`Ui.Button` con variantes `PRIMARY`, `SECONDARY`, `OUTLINE`, `DARK`), tarjetas redondeadas, campos, tablas y encabezados de página. Se pinta a mano para no depender de Nimbus |
 
 ## Comportamientos a tener en cuenta
 

@@ -6,8 +6,10 @@ Para cada aplicación del archivo ACES se busca su línea de producto en el cat�
 
 ## Requisitos
 
-- **JDK 11 o superior** (se compila con `--release 11`; probado con JDK 25).
-- **Apache Ant** (opcional; sirve para empaquetar y para `ant test`).
+- **JDK 11 o superior** para compilar (se compila con `--release 11`; probado con JDK 25).
+- **Apache Ant**, para `ant test` y para empaquetar.
+- **JDK con `jpackage`** (JDK 14 o superior), solo para generar la distribución.
+- **WiX Toolset 3.x**, solo para generar el instalador `.msi`. No hace falta para el zip portable.
 - Dos archivos `.xlsx`: el catálogo y el ACES a validar. No se versionan (`*.xlsx` está en `.gitignore`).
 
 Las librerías están en `lib/` (ver [`lib/README.md`](lib/README.md)); un clon no necesita descargar nada.
@@ -28,15 +30,26 @@ java -cp "lib\*;$out" com.validador.aces.Launcher                               
 
 **Ant** (`ant` en el PATH, o `ANT_HOME`; `build.bat <target>` también lo encuentra):
 
-| Objetivo | Comando |
-|---|---|
-| Compilar a `bin/` | `ant compile` |
-| Pruebas (falla el build si alguna falla) | `ant test` |
-| JAR ejecutable en `dist/` | `ant jar` y luego `java -jar dist/validador-aces.jar` |
-| Compilar, empaquetar y ejecutar | `ant run` |
-| Limpiar `bin/`, `dist/` y `docs/` | `ant clean` |
+| Objetivo | Comando | Resultado |
+|---|---|---|
+| Compilar a `bin/` | `ant compile` | clases compiladas |
+| Pruebas (falla el build si alguna falla) | `ant test` | resumen en consola |
+| JAR ejecutable | `ant jar` | `dist/validador-aces.jar` y `dist/lib/` |
+| Compilar, empaquetar y ejecutar | `ant run` | abre la aplicación |
+| Zip portable para repartir (sin WiX) | `ant package-portable` | `installer/validador-aces-portable.zip` |
+| Instalador Windows (requiere WiX 3.x) | `ant package-installer` | `installer/Validador ACES-1.0.0.msi` |
+| Limpiar `bin/`, `dist/` y `docs/` | `ant clean` | — |
 
 Las pruebas que usan los archivos reales (`catalogoDb/`, `ACES/`) se omiten si no existen; ver [`src/com/validador/aces/tests/README.md`](src/com/validador/aces/tests/README.md).
+
+## Distribuir a otras computadoras
+
+Hay dos formas de empaquetar. Las dos incluyen Java, así que el usuario final no necesita instalarlo.
+
+- **Zip portable** (`ant package-portable`): se comprime `installer/validador-aces-portable.zip`. El usuario lo descomprime y abre `Validador ACES.exe`. No crea acceso directo ni entrada en el menú Inicio.
+- **Instalador `.msi`** (`ant package-installer`): crea acceso en el menú Inicio y en el escritorio, y permite elegir la carpeta de instalación. Requiere WiX 3.x en la máquina donde se construye.
+
+Antes de repartir, revisa el pendiente de licencia de `fastexcel` en [`lib/README.md`](lib/README.md). Un ejecutable sin firma puede mostrar la advertencia de SmartScreen de Windows. El `installer.upgrade.uuid` de `build.xml` no debe cambiarse nunca: es lo que permite que una versión nueva reemplace a la anterior.
 
 ## Uso
 
@@ -49,7 +62,7 @@ Si cambias el catálogo o el ACES, los resultados anteriores se descartan.
 
 ## Configuración
 
-Solo hay una: el diálogo de Configuración (botón ⚙ de la ventana), que guarda `~/.validador_aces_config.properties` con el máximo de filas de la tabla de resultados (por defecto 10 000) y el directorio de exportación por defecto.
+Solo hay una: el diálogo de Configuración (botón ⚙ de la ventana), que guarda `~/.validador_aces_config.properties` con el máximo de filas de la tabla de resultados (por defecto 10 000) y el directorio de exportación por defecto. Cada computadora tiene la suya.
 
 ## Estructura
 
@@ -60,11 +73,12 @@ src/com/validador/aces/
 ├── validation/    reglas (AttributeValidator, ValidationSchema…)
 ├── comparison/    Comparator y métricas de compliance
 ├── reporting/     reporte Excel
-├── gui/           interfaz Swing
+├── gui/           interfaz Swing (incluye Ui: botones, tarjetas y tablas con la paleta)
 ├── tests/         pruebas con ejecutor propio (sin JUnit)
 └── Launcher.java  punto de entrada
-lib/               librerías (JAR)         build.xml / build.bat   compilación con Ant
+lib/               librerías (JAR)         build.xml / build.bat   compilación y empaquetado con Ant
 plans/             planes de trabajo       archive/                documentos históricos
+installer/         salida de empaquetado (generada, ignorada por git)
 ```
 
 Cada paquete tiene su propio `README.md`.
@@ -75,8 +89,9 @@ Cada paquete tiene su propio `README.md`.
 - [`CLAUDE.md`](CLAUDE.md): comandos verificados y convenciones.
 - [`tasks.md`](tasks.md): plan de implementación original (con una sección de estado real al inicio).
 - [`plans/aces-hardening/`](plans/aces-hardening/README.md): plan de mejoras derivado de una auditoría del código.
+- [`plans/mejoras-producto/`](plans/mejoras-producto/README.md): mejoras de producto planificadas.
 - [`archive/`](archive/README.md): notas históricas de planificación y puesta en marcha (pueden estar desactualizadas), incluido el análisis de los archivos de entrada.
 
 ## Licencia
 
-Interno - ACES Team.
+Interno - ACES Team. La licencia de `fastexcel` y `fastexcel-reader` aún no está verificada; ver [`lib/README.md`](lib/README.md).
