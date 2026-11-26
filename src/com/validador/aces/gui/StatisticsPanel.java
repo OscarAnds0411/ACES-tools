@@ -74,22 +74,22 @@ public class StatisticsPanel extends JPanel {
         };
         table    = buildTable();
         lblTitle = buildHeaderLabel();
-        lblSummary = new JLabel("  —");
-        lblSummary.setFont(MainWindow.font(Font.ITALIC, 11));
+        lblSummary = new JLabel("—");
+        lblSummary.setFont(MainWindow.font(Font.PLAIN, 12));
         lblSummary.setForeground(MainWindow.MID_GRAY);
 
-        setBackground(MainWindow.WHITE);
+        setBackground(Ui.BG);
         setLayout(new BorderLayout());
         add(buildNorth(),            BorderLayout.NORTH);
         detailArea.setEditable(false);
         detailArea.setLineWrap(true);
         detailArea.setWrapStyleWord(true);
-        detailArea.setFont(MainWindow.font(Font.PLAIN, 11));
+        detailArea.setFont(MainWindow.font(Font.PLAIN, 12));
+        detailArea.setForeground(MainWindow.MINE_SHAFT);
+        detailArea.setBorder(BorderFactory.createEmptyBorder(
+            MainWindow.px(12), MainWindow.px(14), MainWindow.px(12), MainWindow.px(14)));
         detailArea.setText("Seleccione una línea de producto para ver su resumen y los números de parte con faltantes.");
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
-            new JScrollPane(table), new JScrollPane(detailArea));
-        split.setResizeWeight(0.6);
-        add(split,                   BorderLayout.CENTER);
+        add(buildCenter(),           BorderLayout.CENTER);
         add(buildSouth(),            BorderLayout.SOUTH);
 
         table.getSelectionModel().addListSelectionListener(e -> {
@@ -110,7 +110,7 @@ public class StatisticsPanel extends JPanel {
         tableModel.setRowCount(0);
 
         if (byLine == null || byLine.isEmpty()) {
-            lblTitle.setText("  Sin resultados — ejecute una auditoría primero.");
+            lblTitle.setText("Sin resultados — ejecute una auditoría primero.");
             lblSummary.setText("");
             // No dejar a la vista el detalle de una auditoría anterior
             summaries = new java.util.LinkedHashMap<>();
@@ -146,10 +146,10 @@ public class StatisticsPanel extends JPanel {
         }
 
         lblTitle.setText(incomplete == 0
-            ? "  ✔  Todas las líneas con atributos requeridos los contienen completos."
-            : "  " + fmt(incomplete) + " líneas no contienen todos sus atributos requeridos");
+            ? "✔  Todas las líneas con atributos requeridos los contienen completos."
+            : fmt(incomplete) + " líneas no contienen todos sus atributos requeridos");
         lblTitle.setForeground(incomplete == 0 ? MainWindow.SCI_BLUE : MainWindow.MINE_SHAFT);
-        lblSummary.setText("  " + fmt(sorted.size()) + " líneas auditadas; "
+        lblSummary.setText(fmt(sorted.size()) + " líneas auditadas; "
             + fmt(withGaps) + " con números de parte a los que les falta algún atributo"
             + (na > 0 ? "; " + fmt(na) + " sin atributos requeridos (N/A)." : "."));
 
@@ -185,66 +185,83 @@ public class StatisticsPanel extends JPanel {
     // ── Layout ────────────────────────────────────────────────────────────
 
     private JPanel buildNorth() {
-        JPanel bar = new JPanel(new BorderLayout());
-        bar.setBackground(MainWindow.MINE_SHAFT);
-        bar.setPreferredSize(new Dimension(0, MainWindow.px(36)));
-        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, MainWindow.FLUSH_ORANGE));
-
-        JLabel title = new JLabel("  Estadísticas por Línea de Producto");
-        title.setFont(MainWindow.font(Font.BOLD, 13));
-        title.setForeground(MainWindow.WHITE);
-        bar.add(title, BorderLayout.WEST);
-
-        JPanel info = new JPanel(new BorderLayout());
-        info.setBackground(MainWindow.WHITE);
+        JPanel info = new JPanel(new BorderLayout(0, MainWindow.px(2)));
+        info.setOpaque(false);
+        info.setBorder(BorderFactory.createEmptyBorder(MainWindow.px(14), MainWindow.px(18), 0, 0));
         info.add(lblTitle,   BorderLayout.NORTH);
         info.add(lblSummary, BorderLayout.CENTER);
 
         JPanel north = new JPanel(new BorderLayout());
         north.setOpaque(false);
-        north.add(bar,  BorderLayout.NORTH);
+        north.setBorder(BorderFactory.createEmptyBorder(
+            MainWindow.px(24), MainWindow.px(28), MainWindow.px(16), MainWindow.px(28)));
+        north.add(Ui.pageHeader("Estadísticas por línea de producto",
+            "Compliance de atributos requeridos, de menor a mayor"), BorderLayout.NORTH);
         north.add(info, BorderLayout.CENTER);
         return north;
     }
 
-    private JPanel buildSouth() {
-        JButton btnBack = outlineBtn("← Volver a Resultados", MainWindow.SCI_BLUE);
-        btnBack.addActionListener(e -> window.showCard(MainWindow.CARD_RESULTS));
+    /** Tabla arriba y detalle de la línea seleccionada abajo, cada uno en su tarjeta. */
+    private JPanel buildCenter() {
+        JLabel detailTitle = new JLabel("Detalle de la línea seleccionada");
+        detailTitle.setFont(MainWindow.font(Font.BOLD, 12));
+        detailTitle.setForeground(MainWindow.MID_GRAY);
+        detailTitle.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, Ui.RULE),
+            BorderFactory.createEmptyBorder(
+                MainWindow.px(10), MainWindow.px(14), MainWindow.px(10), MainWindow.px(14))));
 
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, MainWindow.px(12), MainWindow.px(8)));
-        bar.setBackground(new Color(0xF8F8F8));
-        bar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, MainWindow.SILVER));
-        bar.add(btnBack);
-        return bar;
+        JScrollPane detailScroll = new JScrollPane(detailArea);
+        detailScroll.setBorder(BorderFactory.createEmptyBorder());
+        Ui.Card detailCard = new Ui.Card(null, MainWindow.px(3), MainWindow.px(3));
+        detailCard.add(detailTitle,  BorderLayout.NORTH);
+        detailCard.add(detailScroll, BorderLayout.CENTER);
+
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+            Ui.tableCard(table, null), detailCard);
+        split.setResizeWeight(0.62);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setOpaque(false);
+        // Divisor plano (sin el relieve de Nimbus): el hueco entre tarjetas basta para indicarlo
+        javax.swing.plaf.basic.BasicSplitPaneUI splitUi = new javax.swing.plaf.basic.BasicSplitPaneUI();
+        split.setUI(splitUi);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setOpaque(false);
+        split.setDividerSize(MainWindow.px(12));
+        split.setContinuousLayout(true);
+        splitUi.getDivider().setBorder(BorderFactory.createEmptyBorder());
+        splitUi.getDivider().setBackground(Ui.BG);
+        splitUi.getDivider().setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.N_RESIZE_CURSOR));
+
+        JPanel body = new JPanel(new BorderLayout());
+        body.setOpaque(false);
+        body.setBorder(BorderFactory.createEmptyBorder(
+            0, MainWindow.px(28) - Ui.Card.shadow(), MainWindow.px(18), MainWindow.px(28) - Ui.Card.shadow()));
+        body.add(split, BorderLayout.CENTER);
+        return body;
+    }
+
+    private JPanel buildSouth() {
+        JButton btnBack = new Ui.Button("←  Volver a resultados", Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
+        btnBack.addActionListener(e -> window.showCard(MainWindow.CARD_RESULTS));
+        return ValidationPanel.actionBar(btnBack, null, null);
     }
 
     // ── Tabla ─────────────────────────────────────────────────────────────
 
     private JTable buildTable() {
         JTable t = new JTable(tableModel);
-        t.setFont(MainWindow.font(Font.PLAIN, 11));
-        t.setRowHeight(MainWindow.px(22));
-        t.setGridColor(new Color(0xEEEEEE));
-        t.setShowHorizontalLines(true);
-        t.setShowVerticalLines(false);
-        t.setBackground(MainWindow.WHITE);
-        t.setSelectionBackground(new Color(0xEAF3FB));
-        t.setFillsViewportHeight(true);
-        t.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
-        t.getTableHeader().setFont(MainWindow.font(Font.BOLD, 11));
-        t.getTableHeader().setBackground(new Color(0xF2F2F2));
-        t.getTableHeader().setForeground(MainWindow.MINE_SHAFT);
-        t.getTableHeader().setReorderingAllowed(false);
+        Ui.styleTable(t);
 
-        t.getColumnModel().getColumn(0).setPreferredWidth(280);
-        t.getColumnModel().getColumn(1).setPreferredWidth(100);
-        t.getColumnModel().getColumn(2).setPreferredWidth(100);
-        t.getColumnModel().getColumn(3).setPreferredWidth(120);
-        t.getColumnModel().getColumn(4).setPreferredWidth(240);
-        t.getColumnModel().getColumn(5).setPreferredWidth(140);
+        t.getColumnModel().getColumn(0).setPreferredWidth(MainWindow.px(280));
+        t.getColumnModel().getColumn(1).setPreferredWidth(MainWindow.px(110));
+        t.getColumnModel().getColumn(2).setPreferredWidth(MainWindow.px(130));
+        t.getColumnModel().getColumn(3).setPreferredWidth(MainWindow.px(120));
+        t.getColumnModel().getColumn(4).setPreferredWidth(MainWindow.px(240));
+        t.getColumnModel().getColumn(5).setPreferredWidth(MainWindow.px(190));
 
         // Colorear columna Compliance %
-        DefaultTableCellRenderer compRenderer = new DefaultTableCellRenderer() {
+        Ui.CellRenderer compRenderer = new Ui.CellRenderer() {
             @Override
             public Component getTableCellRendererComponent(
                     JTable tbl, Object val, boolean sel, boolean foc, int r, int c) {
@@ -256,15 +273,16 @@ public class StatisticsPanel extends JPanel {
                                 : v < 50 ? MainWindow.C_ERROR
                                 : v < 100 ? MainWindow.FLUSH_ORANGE
                                 : MainWindow.SCI_BLUE);
-                    setFont(MainWindow.font(Font.BOLD, 11));
                 }
+                setFont(MainWindow.font(Font.BOLD, 12));
                 setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
                 return this;
             }
         };
+        compRenderer.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
         t.getColumnModel().getColumn(3).setCellRenderer(compRenderer);
 
-        DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
+        Ui.CellRenderer centerRenderer = new Ui.CellRenderer();
         centerRenderer.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
         t.getColumnModel().getColumn(1).setCellRenderer(centerRenderer);
         t.getColumnModel().getColumn(2).setCellRenderer(centerRenderer);
@@ -273,11 +291,9 @@ public class StatisticsPanel extends JPanel {
     }
 
     private static JLabel buildHeaderLabel() {
-        JLabel l = new JLabel("  Ejecute una auditoría para ver las estadísticas.");
-        l.setFont(MainWindow.font(Font.BOLD, 11));
+        JLabel l = new JLabel("Ejecute una auditoría para ver las estadísticas.");
+        l.setFont(MainWindow.font(Font.BOLD, 12));
         l.setForeground(MainWindow.MID_GRAY);
-        l.setBorder(BorderFactory.createEmptyBorder(
-            MainWindow.px(6), 0, MainWindow.px(4), 0));
         return l;
     }
 
@@ -293,22 +309,4 @@ public class StatisticsPanel extends JPanel {
         return NumberFormat.getNumberInstance(new Locale("es", "ES")).format(n);
     }
 
-    private static JButton outlineBtn(String label, Color c) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(c);
-        btn.setBackground(MainWindow.WHITE);
-        btn.setOpaque(true);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(c, 1),
-            BorderFactory.createEmptyBorder(
-                MainWindow.px(6), MainWindow.px(12), MainWindow.px(6), MainWindow.px(12))));
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { btn.setBackground(new Color(0xEAF3FB)); }
-            public void mouseExited(MouseEvent e)  { btn.setBackground(MainWindow.WHITE); }
-        });
-        return btn;
-    }
 }

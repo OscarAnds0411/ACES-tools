@@ -59,11 +59,17 @@ public class AuditPanel extends JPanel {
         };
         table = buildTable();
 
-        setBackground(MainWindow.WHITE);
+        JPanel body = new JPanel(new BorderLayout());
+        body.setOpaque(false);
+        body.setBorder(BorderFactory.createEmptyBorder(
+            0, MainWindow.px(28) - Ui.Card.shadow(), MainWindow.px(18), MainWindow.px(28) - Ui.Card.shadow()));
+        body.add(Ui.tableCard(table, null), BorderLayout.CENTER);
+
+        setBackground(Ui.BG);
         setLayout(new BorderLayout());
-        add(buildNorthBar(),        BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
-        add(buildSouth(),           BorderLayout.SOUTH);
+        add(buildNorthBar(), BorderLayout.NORTH);
+        add(body,            BorderLayout.CENTER);
+        add(buildSouth(),    BorderLayout.SOUTH);
     }
 
     // ── API pública ───────────────────────────────────────────────────────
@@ -95,25 +101,21 @@ public class AuditPanel extends JPanel {
     // ── Layout ────────────────────────────────────────────────────────────
 
     private JPanel buildNorthBar() {
-        JLabel title = new JLabel("  Historial de Auditorías");
-        title.setFont(MainWindow.font(Font.BOLD, 13));
-        title.setForeground(MainWindow.WHITE);
-
         JPanel bar = new JPanel(new BorderLayout());
-        bar.setBackground(MainWindow.MINE_SHAFT);
-        bar.setPreferredSize(new Dimension(0, MainWindow.px(36)));
-        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, MainWindow.FLUSH_ORANGE));
-        bar.add(title, BorderLayout.WEST);
+        bar.setOpaque(false);
+        bar.setBorder(BorderFactory.createEmptyBorder(
+            MainWindow.px(24), MainWindow.px(28), MainWindow.px(16), MainWindow.px(28)));
+        bar.add(Ui.pageHeader("Historial de auditorías",
+            "Auditorías ejecutadas en esta sesión"), BorderLayout.WEST);
         return bar;
     }
 
     private JPanel buildSouth() {
-        JButton btnExport = solidBtn("Exportar historial", MainWindow.FLUSH_ORANGE, MainWindow.CHELSEA_GEM);
-        JButton btnClear  = outlineBtn("Limpiar historial", MainWindow.C_ERROR);
-        JButton btnBack   = outlineBtn("← Volver",          MainWindow.SCI_BLUE);
+        JButton btnExport = new Ui.Button("Exportar historial", Ui.Kind.PRIMARY);
+        JButton btnClear  = new Ui.Button("Limpiar historial",  Ui.Kind.OUTLINE, MainWindow.C_ERROR);
+        JButton btnBack   = new Ui.Button("←  Volver",          Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
 
-        Dimension sz = new Dimension(MainWindow.px(180), MainWindow.px(34));
-        btnExport.setPreferredSize(sz);
+        btnExport.setPreferredSize(new Dimension(MainWindow.px(190), MainWindow.px(40)));
 
         btnExport.addActionListener(e -> exportHistory());
         btnClear.addActionListener(e -> {
@@ -126,37 +128,22 @@ public class AuditPanel extends JPanel {
         });
         btnBack.addActionListener(e -> window.showCard(MainWindow.CARD_WELCOME));
 
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, MainWindow.px(8), MainWindow.px(8)));
-        bar.setBackground(new Color(0xF8F8F8));
-        bar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, MainWindow.SILVER));
-        bar.add(btnBack);
-        bar.add(btnExport);
-        bar.add(btnClear);
-        return bar;
+        return ValidationPanel.actionBar(btnBack, btnClear, btnExport);
     }
 
     // ── Tabla ─────────────────────────────────────────────────────────────
 
     private JTable buildTable() {
         JTable t = new JTable(tableModel);
-        t.setFont(MainWindow.font(Font.PLAIN, 11));
-        t.setRowHeight(MainWindow.px(22));
-        t.setGridColor(new Color(0xEEEEEE));
-        t.setShowHorizontalLines(true);
-        t.setShowVerticalLines(false);
-        t.setBackground(MainWindow.WHITE);
-        t.setSelectionBackground(new Color(0xEAF3FB));
-        t.setFillsViewportHeight(true);
-        t.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
-        t.getTableHeader().setFont(MainWindow.font(Font.BOLD, 11));
-        t.getTableHeader().setBackground(new Color(0xF2F2F2));
-        t.getTableHeader().setForeground(MainWindow.MINE_SHAFT);
-        t.getTableHeader().setReorderingAllowed(false);
-        t.getColumnModel().getColumn(0).setPreferredWidth(140);
-        t.getColumnModel().getColumn(1).setPreferredWidth(100);
-        t.getColumnModel().getColumn(2).setPreferredWidth(260);
-        t.getColumnModel().getColumn(3).setPreferredWidth(260);
-        t.getColumnModel().getColumn(4).setPreferredWidth(100);
+        Ui.styleTable(t);
+        t.getColumnModel().getColumn(0).setPreferredWidth(MainWindow.px(170));
+        t.getColumnModel().getColumn(1).setPreferredWidth(MainWindow.px(120));
+        t.getColumnModel().getColumn(2).setPreferredWidth(MainWindow.px(300));
+        t.getColumnModel().getColumn(3).setPreferredWidth(MainWindow.px(300));
+        t.getColumnModel().getColumn(4).setPreferredWidth(MainWindow.px(130));
+        Ui.CellRenderer right = new Ui.CellRenderer();
+        right.setHorizontalAlignment(javax.swing.SwingConstants.RIGHT);
+        t.getColumnModel().getColumn(4).setCellRenderer(right);
         return t;
     }
 
@@ -204,36 +191,4 @@ public class AuditPanel extends JPanel {
         }
     }
 
-    // ── Fábrica de componentes ────────────────────────────────────────────
-
-    private static JButton solidBtn(String label, Color bg, Color hover) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(MainWindow.WHITE);
-        btn.setBackground(bg);
-        btn.setOpaque(true);
-        btn.setBorderPainted(false);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { if (btn.isEnabled()) btn.setBackground(hover); }
-            public void mouseExited(MouseEvent e)  { btn.setBackground(bg); }
-        });
-        return btn;
-    }
-
-    private static JButton outlineBtn(String label, Color c) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(c);
-        btn.setBackground(MainWindow.WHITE);
-        btn.setOpaque(true);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(c, 1),
-            BorderFactory.createEmptyBorder(
-                MainWindow.px(6), MainWindow.px(12), MainWindow.px(6), MainWindow.px(12))));
-        return btn;
-    }
 }

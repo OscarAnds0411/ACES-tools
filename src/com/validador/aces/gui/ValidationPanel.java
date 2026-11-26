@@ -112,7 +112,7 @@ public class ValidationPanel extends JPanel {
         stateRunning = buildRunningPanel();
         stateResults = buildResultsPanel();
 
-        setBackground(MainWindow.WHITE);
+        setBackground(Ui.BG);
         setLayout(new BorderLayout());
         add(buildNorthBar(), BorderLayout.NORTH);
         add(stateIdle, BorderLayout.CENTER);
@@ -136,19 +136,15 @@ public class ValidationPanel extends JPanel {
 
     // ── Layout ────────────────────────────────────────────────────────────
 
-    /** Barra superior: título de sección y métricas (ocultas hasta tener resultados). */
+    /** Encabezado de la sección (claro, para no repetir la franja oscura del toolbar). */
     private JPanel buildNorthBar() {
-        JLabel title = new JLabel("  Resultados de Auditoría");
-        title.setFont(MainWindow.font(Font.BOLD, 13));
-        title.setForeground(MainWindow.WHITE);
-
-        JPanel titleBar = new JPanel(new BorderLayout());
-        titleBar.setBackground(MainWindow.MINE_SHAFT);
-        titleBar.setPreferredSize(new Dimension(0, MainWindow.px(36)));
-        titleBar.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, MainWindow.FLUSH_ORANGE));
-        titleBar.add(title, BorderLayout.WEST);
-
-        return titleBar;
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setOpaque(false);
+        bar.setBorder(BorderFactory.createEmptyBorder(
+            MainWindow.px(24), MainWindow.px(28), MainWindow.px(16), MainWindow.px(28)));
+        bar.add(Ui.pageHeader("Resultados de auditoría",
+            "Atributos requeridos faltantes por aplicación"), BorderLayout.WEST);
+        return bar;
     }
 
     private JPanel buildIdlePanel() {
@@ -159,139 +155,123 @@ public class ValidationPanel extends JPanel {
             + "</center></html>", JLabel.CENTER);
         msg.setFont(MainWindow.font(Font.PLAIN, 13));
 
+        JPanel col = Ui.column(MainWindow.px(520));
+        col.add(Ui.card(null, msg).maxWidth(MainWindow.px(520)).fitHeight());
+
         JPanel p = new JPanel(new BorderLayout());
-        p.setBackground(MainWindow.WHITE);
-        p.add(msg, BorderLayout.CENTER);
+        p.setOpaque(false);
+        p.add(Ui.page(col, null), BorderLayout.CENTER);
         return p;
     }
 
     private JPanel buildRunningPanel() {
         JProgressBar bar = new JProgressBar();
         bar.setIndeterminate(true);
-        bar.setPreferredSize(new Dimension(MainWindow.px(340), MainWindow.px(10)));
-        bar.setBackground(new Color(0xEEEEEE));
-        bar.setForeground(MainWindow.SCI_BLUE);
+        bar.setPreferredSize(new Dimension(MainWindow.px(360), MainWindow.px(10)));
+        bar.setMaximumSize(new Dimension(MainWindow.px(360), MainWindow.px(10)));
         bar.setBorderPainted(false);
 
         JLabel lbl = new JLabel("Comparando aplicaciones…  Por favor espere.", JLabel.CENTER);
-        lbl.setFont(MainWindow.font(Font.ITALIC, 12));
+        lbl.setFont(MainWindow.font(Font.ITALIC, 13));
         lbl.setForeground(MainWindow.MID_GRAY);
 
         JPanel inner = new JPanel();
         inner.setLayout(new BoxLayout(inner, BoxLayout.Y_AXIS));
-        inner.setBackground(MainWindow.WHITE);
+        inner.setOpaque(false);
         inner.add(Box.createVerticalGlue());
         bar.setAlignmentX(CENTER_ALIGNMENT);
         lbl.setAlignmentX(CENTER_ALIGNMENT);
         inner.add(lbl);
-        inner.add(Box.createVerticalStrut(MainWindow.px(16)));
+        inner.add(Box.createVerticalStrut(MainWindow.px(18)));
         inner.add(bar);
         inner.add(Box.createVerticalGlue());
 
         JPanel p = new JPanel(new BorderLayout());
-        p.setBackground(MainWindow.WHITE);
+        p.setOpaque(false);
         p.add(inner, BorderLayout.CENTER);
         return p;
     }
 
     private JPanel buildResultsPanel() {
-        // ── Métricas ──────────────────────────────────────────────────────
-        JPanel metricsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, MainWindow.px(6), 0));
-        metricsRow.setBackground(new Color(0xF8F8F8));
-        metricsRow.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(0, 0, 1, 0, MainWindow.SILVER),
-            BorderFactory.createEmptyBorder(MainWindow.px(10), MainWindow.px(16),
-                                            MainWindow.px(10), MainWindow.px(16))));
-
-        metricsRow.add(metricBox("Total",        metricTotal,       MainWindow.MINE_SHAFT));
-        metricsRow.add(metricSep());
-        metricsRow.add(metricBox("100% compliant", metricCompliant, MainWindow.SCI_BLUE));
-        metricsRow.add(metricSep());
-        metricsRow.add(metricBox("Con errores",  metricErrors,      MainWindow.C_ERROR));
-        metricsRow.add(metricSep());
-        metricsRow.add(metricBox("Sin clasificar", metricUnclassified, MainWindow.MID_GRAY));
-        metricsRow.add(metricSep());
-        metricsRow.add(metricBox("Compliance prom.", metricAvg,     MainWindow.FLUSH_ORANGE));
+        // ── Métricas: una tarjeta por indicador ───────────────────────────
+        JPanel metricsRow = new JPanel(new GridLayout(1, 0, MainWindow.px(14), 0));
+        metricsRow.setOpaque(false);
+        metricsRow.add(metricBox("Total",            metricTotal,        MainWindow.MINE_SHAFT));
+        metricsRow.add(metricBox("100% compliant",   metricCompliant,    MainWindow.SCI_BLUE));
+        metricsRow.add(metricBox("Con errores",      metricErrors,       MainWindow.C_ERROR));
+        metricsRow.add(metricBox("Sin clasificar",   metricUnclassified, MainWindow.MID_GRAY));
+        metricsRow.add(metricBox("Compliance prom.", metricAvg,          MainWindow.FLUSH_ORANGE));
 
         // ── Tabla ─────────────────────────────────────────────────────────
-        lblTableTitle.setFont(MainWindow.font(Font.BOLD, 11));
+        lblTableTitle.setFont(MainWindow.font(Font.BOLD, 12));
         lblTableTitle.setForeground(MainWindow.MID_GRAY);
-        lblTableTitle.setBorder(BorderFactory.createEmptyBorder(
-            MainWindow.px(8), MainWindow.px(16), MainWindow.px(6), MainWindow.px(16)));
+        lblTableTitle.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, Ui.RULE),
+            BorderFactory.createEmptyBorder(
+                MainWindow.px(12), MainWindow.px(14), MainWindow.px(12), MainWindow.px(14))));
 
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, MainWindow.SILVER));
-        scroll.getViewport().setBackground(MainWindow.WHITE);
+        Ui.Card tableCard = Ui.tableCard(table, lblTableTitle);
 
         // ── Botones ───────────────────────────────────────────────────────
-        JButton btnExport = solidBtn("Exportar reporte", MainWindow.FLUSH_ORANGE, MainWindow.CHELSEA_GEM);
-        JButton btnNew    = outlineBtn("Nueva auditoría", MainWindow.SCI_BLUE);
-
-        Dimension sz = new Dimension(MainWindow.px(190), MainWindow.px(36));
-        btnExport.setPreferredSize(sz); btnExport.setMaximumSize(sz);
-        btnNew.setPreferredSize(new Dimension(MainWindow.px(160), MainWindow.px(36)));
-        btnNew.setMaximumSize(new Dimension(MainWindow.px(160), MainWindow.px(36)));
+        JButton btnExport = new Ui.Button("Exportar reporte", Ui.Kind.PRIMARY);
+        JButton btnStats  = new Ui.Button("Estadísticas",     Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
+        JButton btnNew    = new Ui.Button("Nueva auditoría",  Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
+        btnExport.setPreferredSize(new Dimension(MainWindow.px(190), MainWindow.px(40)));
+        btnStats.setPreferredSize(new Dimension(MainWindow.px(150), MainWindow.px(40)));
+        btnNew.setPreferredSize(new Dimension(MainWindow.px(160), MainWindow.px(40)));
 
         btnExport.addActionListener(e -> exportReport());
-        JButton btnStats = outlineBtn("Estadísticas", MainWindow.SCI_BLUE);
-        btnStats.setPreferredSize(new Dimension(MainWindow.px(130), MainWindow.px(36)));
-        btnStats.setMaximumSize(new Dimension(MainWindow.px(130), MainWindow.px(36)));
         btnStats.addActionListener(e -> window.showCard(StatisticsPanel.CARD_NAME));
         btnNew.addActionListener(e -> {
             window.showCard(MainWindow.CARD_WELCOME);
             window.setStatus("Listo para una nueva auditoría.");
         });
 
-        JPanel btnBar = new JPanel(new FlowLayout(FlowLayout.LEFT, MainWindow.px(10), MainWindow.px(8)));
-        btnBar.setBackground(new Color(0xF8F8F8));
-        btnBar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, MainWindow.SILVER));
-        btnBar.add(btnExport);
-        btnBar.add(btnStats);
-        btnBar.add(btnNew);
-
         // ── Composición ───────────────────────────────────────────────────
-        JPanel center = new JPanel(new BorderLayout());
-        center.setBackground(MainWindow.WHITE);
-        center.add(lblTableTitle, BorderLayout.NORTH);
-        center.add(scroll,        BorderLayout.CENTER);
+        JPanel body = new JPanel(new BorderLayout(0, MainWindow.px(18)));
+        body.setOpaque(false);
+        body.setBorder(BorderFactory.createEmptyBorder(
+            0, MainWindow.px(28) - Ui.Card.shadow(), MainWindow.px(18), MainWindow.px(28) - Ui.Card.shadow()));
+        body.add(metricsRow, BorderLayout.NORTH);
+        body.add(tableCard,  BorderLayout.CENTER);
 
         JPanel p = new JPanel(new BorderLayout());
-        p.setBackground(MainWindow.WHITE);
-        p.add(metricsRow, BorderLayout.NORTH);
-        p.add(center,     BorderLayout.CENTER);
-        p.add(btnBar,     BorderLayout.SOUTH);
+        p.setOpaque(false);
+        p.add(body,                                 BorderLayout.CENTER);
+        p.add(actionBar(btnStats, btnNew, btnExport), BorderLayout.SOUTH);
         return p;
+    }
+
+    /** Barra inferior blanca: acciones secundarias a la izquierda y principal a la derecha. */
+    static JPanel actionBar(JButton left1, JButton left2, JButton primary) {
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBackground(MainWindow.WHITE);
+        bar.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, Ui.CARD_BORDER),
+            BorderFactory.createEmptyBorder(
+                MainWindow.px(14), MainWindow.px(28), MainWindow.px(14), MainWindow.px(28))));
+        java.util.List<java.awt.Component> lefts = new ArrayList<>();
+        if (left1 != null) lefts.add(left1);
+        if (left2 != null) lefts.add(left2);
+        bar.add(Ui.buttonRow(FlowLayout.LEFT, lefts.toArray(new java.awt.Component[0])), BorderLayout.WEST);
+        if (primary != null) bar.add(Ui.buttonRow(FlowLayout.RIGHT, primary), BorderLayout.EAST);
+        return bar;
     }
 
     // ── Componentes de tabla ──────────────────────────────────────────────
 
     private JTable buildTable() {
         JTable t = new JTable(tableModel);
-        t.setFont(MainWindow.font(Font.PLAIN, 11));
-        t.setRowHeight(MainWindow.px(22));
-        t.setGridColor(new Color(0xEEEEEE));
-        t.setShowHorizontalLines(true);
-        t.setShowVerticalLines(false);
-        t.setBackground(MainWindow.WHITE);
-        t.setSelectionBackground(new Color(0xEAF3FB));
-        t.setSelectionForeground(MainWindow.MINE_SHAFT);
-        t.setFillsViewportHeight(true);
-        t.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
+        Ui.styleTable(t);
 
         // Anchos de columna
-        t.getColumnModel().getColumn(0).setPreferredWidth(220);
-        t.getColumnModel().getColumn(1).setPreferredWidth(200);
-        t.getColumnModel().getColumn(2).setPreferredWidth(160);
-        t.getColumnModel().getColumn(3).setPreferredWidth(100);
-
-        // Header
-        t.getTableHeader().setFont(MainWindow.font(Font.BOLD, 11));
-        t.getTableHeader().setBackground(new Color(0xF2F2F2));
-        t.getTableHeader().setForeground(MainWindow.MINE_SHAFT);
-        t.getTableHeader().setReorderingAllowed(false);
+        t.getColumnModel().getColumn(0).setPreferredWidth(MainWindow.px(300));
+        t.getColumnModel().getColumn(1).setPreferredWidth(MainWindow.px(260));
+        t.getColumnModel().getColumn(2).setPreferredWidth(MainWindow.px(200));
+        t.getColumnModel().getColumn(3).setPreferredWidth(MainWindow.px(130));
 
         // Renderer que colorea la columna Estado
-        DefaultTableCellRenderer statusRenderer = new DefaultTableCellRenderer() {
+        Ui.CellRenderer statusRenderer = new Ui.CellRenderer() {
             @Override
             public Component getTableCellRendererComponent(
                     JTable tbl, Object val, boolean sel, boolean foc, int row, int col) {
@@ -302,7 +282,7 @@ public class ValidationPanel extends JPanel {
                     else if ("Sin clasificar".equals(v)) setForeground(MainWindow.MID_GRAY);
                     else setForeground(MainWindow.MINE_SHAFT);
                 }
-                setFont(MainWindow.font(Font.BOLD, 11));
+                setFont(MainWindow.font(Font.BOLD, 12));
                 return this;
             }
         };
@@ -434,11 +414,11 @@ public class ValidationPanel extends JPanel {
         for (Object[] row : rows) tableModel.addRow(row);
 
         if (rows.isEmpty()) {
-            lblTableTitle.setText("  ✔  Ningún atributo faltante — todas las aplicaciones clasificadas cumplen con los atributos requeridos.");
+            lblTableTitle.setText("✔  Ningún atributo faltante — todas las aplicaciones clasificadas cumplen con los atributos requeridos.");
             lblTableTitle.setForeground(MainWindow.SCI_BLUE);
         } else {
             int shown = Math.min(rows.size(), maxRows);
-            lblTableTitle.setText("  " + fmt(shown) + " registros" +
+            lblTableTitle.setText(fmt(shown) + " registros" +
                 (rows.size() >= maxRows ? "  (mostrando primeros " + fmt(maxRows) + ")" : ""));
             lblTableTitle.setForeground(MainWindow.MID_GRAY);
         }
@@ -556,69 +536,27 @@ public class ValidationPanel extends JPanel {
     // ── Fábrica de componentes ────────────────────────────────────────────
 
     private static JLabel metric(String text) {
-        JLabel l = new JLabel(text, JLabel.CENTER);
-        l.setFont(MainWindow.font(Font.BOLD, 20));
+        JLabel l = new JLabel(text, JLabel.LEFT);
+        l.setFont(MainWindow.font(Font.BOLD, 24));
         l.setForeground(MainWindow.MINE_SHAFT);
         return l;
     }
 
+    /** Tarjeta de indicador: etiqueta arriba, valor grande abajo, acento del color del valor. */
     private JPanel metricBox(String label, JLabel value, Color valueColor) {
         value.setForeground(valueColor);
-        JLabel lbl = new JLabel(label, JLabel.CENTER);
-        lbl.setFont(MainWindow.font(Font.PLAIN, 10));
+        JLabel lbl = new JLabel(label.toUpperCase(new Locale("es", "ES")));
+        lbl.setFont(MainWindow.font(Font.BOLD, 10));
         lbl.setForeground(MainWindow.MID_GRAY);
 
-        JPanel box = new JPanel(new BorderLayout(0, 2));
-        box.setBackground(new Color(0xF8F8F8));
-        box.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(MainWindow.SILVER, 1),
-            BorderFactory.createEmptyBorder(
-                MainWindow.px(8), MainWindow.px(16), MainWindow.px(8), MainWindow.px(16))));
-        box.add(value, BorderLayout.CENTER);
-        box.add(lbl,   BorderLayout.SOUTH);
+        JPanel inner = new JPanel(new BorderLayout(0, MainWindow.px(6)));
+        inner.setOpaque(false);
+        inner.add(lbl,   BorderLayout.NORTH);
+        inner.add(value, BorderLayout.CENTER);
+
+        Ui.Card box = new Ui.Card(valueColor, MainWindow.px(14), MainWindow.px(16));
+        box.add(inner, BorderLayout.CENTER);
         return box;
-    }
-
-    private static JPanel metricSep() {
-        JPanel p = new JPanel();
-        p.setOpaque(false);
-        p.setPreferredSize(new Dimension(MainWindow.px(6), 1));
-        return p;
-    }
-
-    private static JButton solidBtn(String label, Color bg, Color hover) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(MainWindow.WHITE);
-        btn.setBackground(bg);
-        btn.setOpaque(true);
-        btn.setBorderPainted(false);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { if (btn.isEnabled()) btn.setBackground(hover); }
-            public void mouseExited(MouseEvent e)  { btn.setBackground(bg); }
-        });
-        return btn;
-    }
-
-    private static JButton outlineBtn(String label, Color color) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(color);
-        btn.setBackground(MainWindow.WHITE);
-        btn.setOpaque(true);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(color, 1),
-            BorderFactory.createEmptyBorder(MainWindow.px(7), MainWindow.px(14),
-                                            MainWindow.px(7), MainWindow.px(14))));
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { btn.setBackground(new Color(0xEAF3FB)); }
-            public void mouseExited(MouseEvent e)  { btn.setBackground(MainWindow.WHITE); }
-        });
-        return btn;
     }
 
     private static String fmt(int n) {

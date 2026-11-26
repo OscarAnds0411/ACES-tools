@@ -60,7 +60,7 @@ public class ApplicationLoadPanel extends JPanel {
     private final JLabel lblSheet;
     private final JLabel lblSkipped;
 
-    private static final int ROW_H = MainWindow.px(32);
+    private static final int ROW_H = MainWindow.px(38);
 
     // ── Constructor ───────────────────────────────────────────────────────
 
@@ -74,7 +74,7 @@ public class ApplicationLoadPanel extends JPanel {
         btnLoad      = buildLoadBtn();
         sheetCombo   = buildSheetCombo();
         sheetStatus  = new JLabel("Leyendo hojas…");
-        sheetStatus.setFont(MainWindow.font(Font.ITALIC, 10));
+        sheetStatus.setFont(MainWindow.font(Font.ITALIC, 11));
         sheetStatus.setForeground(MainWindow.MID_GRAY);
         sheetSection = buildSheetSection();
         sheetSection.setVisible(false);
@@ -86,7 +86,7 @@ public class ApplicationLoadPanel extends JPanel {
         resultCard     = buildResultCard();
         resultCard.setVisible(false);
 
-        setBackground(MainWindow.WHITE);
+        setBackground(Ui.BG);
         setLayout(new BorderLayout());
         add(buildContent(), BorderLayout.CENTER);
         wireActions();
@@ -94,131 +94,83 @@ public class ApplicationLoadPanel extends JPanel {
 
     // ── Layout ────────────────────────────────────────────────────────────
 
-    private JPanel buildContent() {
-        JPanel wrapper = new JPanel();
-        wrapper.setBackground(MainWindow.WHITE);
-        wrapper.setLayout(new BoxLayout(wrapper, BoxLayout.Y_AXIS));
-        wrapper.setBorder(BorderFactory.createEmptyBorder(
-                MainWindow.px(32), MainWindow.px(60),
-                MainWindow.px(32), MainWindow.px(60)));
-
-        JPanel col = new JPanel();
-        col.setBackground(MainWindow.WHITE);
-        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
-        col.setMaximumSize(new Dimension(MainWindow.px(680), Integer.MAX_VALUE));
-        col.setAlignmentX(CENTER_ALIGNMENT);
-
-        col.add(buildSectionHeader());
-        col.add(Box.createVerticalStrut(MainWindow.px(18)));
-        col.add(buildSelectionCard());
-        col.add(Box.createVerticalStrut(MainWindow.px(16)));
+    private javax.swing.JComponent buildContent() {
+        JPanel col = Ui.column(MainWindow.px(720));
+        col.add(Ui.pageHeader("Archivo ACES",
+                "Archivo Excel con las aplicaciones a auditar (hoja de aplicaciones)"));
+        col.add(Box.createVerticalStrut(MainWindow.px(24)));
+        JPanel selection = buildSelectionCard();
+        selection.setAlignmentX(CENTER_ALIGNMENT);
+        col.add(selection);
+        col.add(Box.createVerticalStrut(MainWindow.px(20)));
         resultCard.setAlignmentX(CENTER_ALIGNMENT);
         col.add(resultCard);
-
-        wrapper.add(Box.createVerticalGlue());
-        wrapper.add(col);
-        wrapper.add(Box.createVerticalGlue());
-        return wrapper;
-    }
-
-    private JPanel buildSectionHeader() {
-        JLabel title = new JLabel("Archivo ACES");
-        title.setFont(MainWindow.font(Font.BOLD, 15));
-        title.setForeground(MainWindow.MINE_SHAFT);
-        JLabel sub = new JLabel("Archivo Excel con las aplicaciones a auditar (hoja de aplicaciones)");
-        sub.setFont(MainWindow.font(Font.PLAIN, 12));
-        sub.setForeground(MainWindow.MID_GRAY);
-        JPanel p = new JPanel(new BorderLayout(0, MainWindow.px(4)));
-        p.setOpaque(false);
-        p.add(title, BorderLayout.NORTH);
-        p.add(sub,   BorderLayout.CENTER);
-        return p;
+        return Ui.page(col, Ui.BG);
     }
 
     private JPanel buildSelectionCard() {
-        JLabel title = new JLabel("Selección de archivo ACES");
-        title.setFont(MainWindow.font(Font.BOLD, 12));
-        title.setForeground(MainWindow.MINE_SHAFT);
-
-        JPanel head = new JPanel(new BorderLayout(0, MainWindow.px(8)));
-        head.setOpaque(false);
-        head.add(title,   BorderLayout.NORTH);
-        head.add(hRule(), BorderLayout.SOUTH);
-
-        JLabel fileLbl = fieldLabel("Archivo ACES (.xlsx)");
-
-        JPanel fileRow = new JPanel();
-        fileRow.setLayout(new BoxLayout(fileRow, BoxLayout.X_AXIS));
+        JPanel fileRow = new JPanel(new BorderLayout(MainWindow.px(10), 0));
         fileRow.setOpaque(false);
+        fileRow.setAlignmentX(LEFT_ALIGNMENT);
         fileRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW_H));
-
-        pathField.setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW_H));
-        pathField.setMinimumSize(new Dimension(MainWindow.px(100), ROW_H));
         pathField.setPreferredSize(new Dimension(MainWindow.px(340), ROW_H));
-        btnBrowse.setMaximumSize(new Dimension(MainWindow.px(110), ROW_H));
-        btnBrowse.setMinimumSize(new Dimension(MainWindow.px(90), ROW_H));
-        btnBrowse.setPreferredSize(new Dimension(MainWindow.px(100), ROW_H));
+        btnBrowse.setPreferredSize(new Dimension(btnBrowse.getPreferredSize().width, ROW_H));
+        fileRow.add(pathField, BorderLayout.CENTER);
+        fileRow.add(btnBrowse, BorderLayout.EAST);
 
-        fileRow.add(pathField);
-        fileRow.add(Box.createHorizontalStrut(MainWindow.px(8)));
-        fileRow.add(btnBrowse);
-
-        JLabel hint = new JLabel("Ej: ACES Keep on Green.xlsx");
-        hint.setFont(MainWindow.font(Font.PLAIN, 10));
-        hint.setForeground(MainWindow.SILVER);
-
-        btnLoad.setAlignmentX(LEFT_ALIGNMENT);
-        JPanel loadRow = new JPanel(new BorderLayout());
-        loadRow.setOpaque(false);
-        loadRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, MainWindow.px(36)));
-        loadRow.setBorder(BorderFactory.createEmptyBorder(MainWindow.px(14), 0, 0, 0));
-        loadRow.add(btnLoad, BorderLayout.WEST);
+        JPanel loadRow = Ui.buttonRow(java.awt.FlowLayout.LEFT, btnLoad);
+        loadRow.setBorder(BorderFactory.createEmptyBorder(MainWindow.px(24), 0, 0, 0));
+        loadRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, loadRow.getPreferredSize().height));
 
         JPanel body = new JPanel();
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
         body.setOpaque(false);
-        body.add(fileLbl);
-        body.add(Box.createVerticalStrut(MainWindow.px(6)));
+        JLabel title = Ui.cardTitle("Selección de archivo ACES");
+        title.setAlignmentX(LEFT_ALIGNMENT);
+        body.add(title);
+        body.add(Box.createVerticalStrut(MainWindow.px(14)));
+        body.add(Ui.hRule());
+        body.add(Box.createVerticalStrut(MainWindow.px(20)));
+        body.add(Ui.fieldLabel("Archivo ACES (.xlsx)"));
+        body.add(Box.createVerticalStrut(MainWindow.px(8)));
         body.add(fileRow);
-        body.add(Box.createVerticalStrut(MainWindow.px(4)));
-        body.add(hint);
-        body.add(Box.createVerticalStrut(MainWindow.px(12)));
+        body.add(Box.createVerticalStrut(MainWindow.px(6)));
+        body.add(Ui.hint("Ej: ACES Keep on Green.xlsx"));
         body.add(sheetSection);
         body.add(loadRow);
 
-        JPanel inner = new JPanel(new BorderLayout(0, MainWindow.px(14)));
-        inner.setOpaque(false);
-        inner.add(head, BorderLayout.NORTH);
-        inner.add(body, BorderLayout.CENTER);
-
-        return card(MainWindow.SCI_BLUE, inner);
+        return Ui.card(MainWindow.SCI_BLUE, body).maxWidth(MainWindow.px(720)).fitHeight();
     }
 
     private JPanel buildSheetSection() {
-        JLabel lbl = fieldLabel("Hoja a auditar");
-        sheetCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW_H));
-        sheetCombo.setMinimumSize(new Dimension(MainWindow.px(100), ROW_H));
         sheetCombo.setPreferredSize(new Dimension(MainWindow.px(340), ROW_H));
+        sheetCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW_H));
+        sheetCombo.setAlignmentX(LEFT_ALIGNMENT);
+        sheetStatus.setAlignmentX(LEFT_ALIGNMENT);
+
         JPanel row = new JPanel();
         row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
         row.setOpaque(false);
-        row.add(lbl);
-        row.add(Box.createVerticalStrut(MainWindow.px(6)));
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        row.setBorder(BorderFactory.createEmptyBorder(MainWindow.px(20), 0, 0, 0));
+        row.add(Ui.fieldLabel("Hoja a auditar"));
+        row.add(Box.createVerticalStrut(MainWindow.px(8)));
         row.add(sheetCombo);
-        row.add(Box.createVerticalStrut(MainWindow.px(2)));
+        row.add(Box.createVerticalStrut(MainWindow.px(6)));
         row.add(sheetStatus);
         return row;
     }
 
     private JPanel buildResultCard() {
-        lblResultTitle.setFont(MainWindow.font(Font.BOLD, 12));
+        lblResultTitle.setFont(MainWindow.font(Font.BOLD, 14));
 
-        JPanel head = new JPanel(new BorderLayout(0, MainWindow.px(8)));
+        JPanel head = new JPanel(new BorderLayout(0, MainWindow.px(14)));
         head.setOpaque(false);
+        head.setBorder(BorderFactory.createEmptyBorder(0, 0, MainWindow.px(16), 0));
         head.add(lblResultTitle, BorderLayout.NORTH);
-        head.add(hRule(),        BorderLayout.SOUTH);
+        head.add(Ui.hRule(),     BorderLayout.SOUTH);
 
-        JPanel statsGrid = new JPanel(new GridLayout(0, 2, MainWindow.px(16), MainWindow.px(6)));
+        JPanel statsGrid = new JPanel(new GridLayout(0, 2, MainWindow.px(16), MainWindow.px(12)));
         statsGrid.setOpaque(false);
         statsGrid.add(statLabel("Hoja auditada"));
         statsGrid.add(lblSheet);
@@ -227,17 +179,12 @@ public class ApplicationLoadPanel extends JPanel {
         statsGrid.add(statLabel("Filas omitidas (sin Make)"));
         statsGrid.add(lblSkipped);
 
-        JButton btnCont = solidBtn("Ejecutar auditoría  →",
-                MainWindow.FLUSH_ORANGE, MainWindow.CHELSEA_GEM);
-        Dimension contSz = new Dimension(MainWindow.px(220), MainWindow.px(36));
-        btnCont.setPreferredSize(contSz);
-        btnCont.setMaximumSize(contSz);
+        JButton btnCont = new Ui.Button("Ejecutar auditoría  →", Ui.Kind.PRIMARY);
+        btnCont.setPreferredSize(new Dimension(MainWindow.px(220), MainWindow.px(40)));
         btnCont.addActionListener(e -> window.getBtnRun().doClick());
 
-        JPanel contRow = new JPanel(new BorderLayout());
-        contRow.setOpaque(false);
-        contRow.setBorder(BorderFactory.createEmptyBorder(MainWindow.px(18), 0, 0, 0));
-        contRow.add(btnCont, BorderLayout.WEST);
+        JPanel contRow = Ui.buttonRow(java.awt.FlowLayout.LEFT, btnCont);
+        contRow.setBorder(BorderFactory.createEmptyBorder(MainWindow.px(24), 0, 0, 0));
 
         JPanel inner = new JPanel(new BorderLayout(0, 0));
         inner.setOpaque(false);
@@ -245,125 +192,41 @@ public class ApplicationLoadPanel extends JPanel {
         inner.add(statsGrid, BorderLayout.CENTER);
         inner.add(contRow,   BorderLayout.SOUTH);
 
-        return card(MainWindow.FLUSH_ORANGE, inner);
+        return Ui.card(MainWindow.FLUSH_ORANGE, inner).maxWidth(MainWindow.px(720)).fitHeight();
     }
 
     // ── Fábrica de componentes ────────────────────────────────────────────
 
-    private static JPanel card(Color accent, JPanel inner) {
-        JPanel card = new JPanel(new BorderLayout());
-        card.setBackground(MainWindow.WHITE);
-        card.setMaximumSize(new Dimension(MainWindow.px(680), Integer.MAX_VALUE));
-        card.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(0, MainWindow.px(3), 0, 0, accent),
-            BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(MainWindow.SILVER, 1),
-                BorderFactory.createEmptyBorder(
-                    MainWindow.px(24), MainWindow.px(30),
-                    MainWindow.px(24), MainWindow.px(30))
-            )
-        ));
-        card.add(inner, BorderLayout.CENTER);
-        return card;
-    }
-
     private static JTextField buildPathField() {
-        JTextField f = new JTextField();
+        JTextField f = new Ui.TextField();
         f.setEditable(false);
-        f.setFont(MainWindow.font(Font.PLAIN, 11));
-        f.setForeground(MainWindow.MINE_SHAFT);
-        f.setBackground(new Color(0xF8F8F8));
-        f.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(MainWindow.SILVER, 1),
-            BorderFactory.createEmptyBorder(0, MainWindow.px(8), 0, MainWindow.px(8))));
+        f.setToolTipText("Ruta del archivo ACES seleccionado");
         return f;
     }
 
     private static JButton buildBrowseBtn() {
-        JButton btn = new JButton("Examinar…");
-        btn.setFont(MainWindow.font(Font.PLAIN, 11));
-        btn.setForeground(MainWindow.SCI_BLUE);
-        btn.setBackground(MainWindow.WHITE);
-        btn.setOpaque(true);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(MainWindow.SCI_BLUE, 1),
-            BorderFactory.createEmptyBorder(0, MainWindow.px(10), 0, MainWindow.px(10))));
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { btn.setBackground(new Color(0xEAF3FB)); }
-            public void mouseExited(MouseEvent e)  { btn.setBackground(MainWindow.WHITE); }
-        });
-        return btn;
+        return new Ui.Button("Examinar…", Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
     }
 
     private static JButton buildLoadBtn() {
-        JButton btn = new JButton("Cargar ACES");
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(MainWindow.WHITE);
-        btn.setBackground(MainWindow.SCI_BLUE);
-        btn.setOpaque(true);
-        btn.setBorderPainted(false);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        Dimension sz = new Dimension(MainWindow.px(180), MainWindow.px(36));
-        btn.setPreferredSize(sz);
-        btn.setMaximumSize(sz);
-        btn.setMinimumSize(sz);
+        JButton btn = new Ui.Button("Cargar ACES", Ui.Kind.SECONDARY);
+        btn.setPreferredSize(new Dimension(MainWindow.px(200), MainWindow.px(40)));
         btn.setEnabled(false);
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) {
-                if (btn.isEnabled()) btn.setBackground(MainWindow.MALIBU);
-            }
-            public void mouseExited(MouseEvent e) { btn.setBackground(MainWindow.SCI_BLUE); }
-        });
         return btn;
     }
 
     private static JComboBox<String> buildSheetCombo() {
         JComboBox<String> cb = new JComboBox<>();
-        cb.setFont(MainWindow.font(Font.PLAIN, 11));
+        cb.setFont(MainWindow.font(Font.PLAIN, 12));
         cb.setFocusable(false);
         return cb;
     }
 
-    private static JButton solidBtn(String label, Color bg, Color hover) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(MainWindow.WHITE);
-        btn.setBackground(bg);
-        btn.setOpaque(true);
-        btn.setBorderPainted(false);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { if (btn.isEnabled()) btn.setBackground(hover); }
-            public void mouseExited(MouseEvent e)  { btn.setBackground(bg); }
-        });
-        return btn;
-    }
-
-    private static JLabel fieldLabel(String text) {
-        JLabel l = new JLabel(text);
-        l.setFont(MainWindow.font(Font.PLAIN, 11));
-        l.setForeground(MainWindow.MID_GRAY);
-        l.setAlignmentX(LEFT_ALIGNMENT);
-        return l;
-    }
-
     private static JLabel statLabel(String text) {
         JLabel l = new JLabel(text);
-        l.setFont(MainWindow.font(Font.PLAIN, 11));
+        l.setFont(MainWindow.font(Font.PLAIN, 12));
         l.setForeground(MainWindow.MID_GRAY);
         return l;
-    }
-
-    private static JPanel hRule() {
-        JPanel p = new JPanel();
-        p.setBackground(new Color(0xEEEEEE));
-        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
-        p.setPreferredSize(new Dimension(0, 1));
-        return p;
     }
 
     // ── Lógica ────────────────────────────────────────────────────────────

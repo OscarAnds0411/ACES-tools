@@ -72,7 +72,9 @@ public class ConfigDialog extends JDialog {
         String exportDir = props.getProperty(KEY_EXPORT_DIR, DEFAULT_EXPORT_DIR);
 
         spnMaxRows   = new JSpinner(new SpinnerNumberModel(maxRows, 1_000, 50_000, 1_000));
-        txfExportDir = new JTextField(exportDir, 32);
+        txfExportDir = new Ui.TextField();
+        txfExportDir.setText(exportDir);
+        txfExportDir.setColumns(32);
 
         setLayout(new BorderLayout());
         add(buildTitleBar("Configuración"), BorderLayout.NORTH);
@@ -99,13 +101,16 @@ public class ConfigDialog extends JDialog {
     // ── Construcción de la UI ─────────────────────────────────────────────
 
     private JPanel buildTitleBar(String title) {
-        JLabel lbl = new JLabel("  ⚙  " + title);
-        lbl.setFont(MainWindow.font(Font.BOLD, 12));
+        JLabel lbl = new JLabel(title);
+        lbl.setFont(MainWindow.font(Font.BOLD, 14));
         lbl.setForeground(MainWindow.WHITE);
 
         JPanel bar = new JPanel(new BorderLayout());
         bar.setBackground(MainWindow.MINE_SHAFT);
-        bar.setPreferredSize(new Dimension(0, MainWindow.px(32)));
+        bar.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, MainWindow.px(3), 0, MainWindow.FLUSH_ORANGE),
+            BorderFactory.createEmptyBorder(
+                MainWindow.px(12), MainWindow.px(24), MainWindow.px(12), MainWindow.px(24))));
         bar.add(lbl, BorderLayout.WEST);
         return bar;
     }
@@ -114,35 +119,37 @@ public class ConfigDialog extends JDialog {
         JPanel form = new JPanel(new GridBagLayout());
         form.setBackground(MainWindow.WHITE);
         form.setBorder(BorderFactory.createEmptyBorder(
-                MainWindow.px(20), MainWindow.px(24),
-                MainWindow.px(10), MainWindow.px(24)));
+                MainWindow.px(26), MainWindow.px(28),
+                MainWindow.px(12), MainWindow.px(28)));
 
         GridBagConstraints lc = new GridBagConstraints();
         lc.anchor = GridBagConstraints.WEST;
-        lc.insets = new Insets(0, 0, MainWindow.px(14), MainWindow.px(16));
+        lc.insets = new Insets(0, 0, MainWindow.px(20), MainWindow.px(20));
         lc.gridx = 0; lc.gridy = 0;
 
         GridBagConstraints vc = new GridBagConstraints();
         vc.fill = GridBagConstraints.HORIZONTAL;
         vc.weightx = 1.0;
-        vc.insets = new Insets(0, 0, MainWindow.px(14), 0);
+        vc.insets = new Insets(0, 0, MainWindow.px(20), 0);
         vc.gridx = 1; vc.gridy = 0;
 
         // Max filas
         JLabel lblRows = label("Máximo de filas en tabla de resultados");
-        spnMaxRows.setFont(MainWindow.font(Font.PLAIN, 11));
-        form.add(lblRows,    lc);
-        form.add(spnMaxRows, vc);
+        spnMaxRows.setFont(MainWindow.font(Font.PLAIN, 12));
+        spnMaxRows.setPreferredSize(new Dimension(MainWindow.px(140), MainWindow.px(34)));
+        JPanel rowsWrap = new JPanel(new BorderLayout());
+        rowsWrap.setOpaque(false);
+        rowsWrap.add(spnMaxRows, BorderLayout.WEST);
+        form.add(lblRows,  lc);
+        form.add(rowsWrap, vc);
 
         // Directorio exportación
         lc.gridy = 1; vc.gridy = 1;
         JLabel lblDir = label("Directorio de exportación por defecto");
-        txfExportDir.setFont(MainWindow.font(Font.PLAIN, 11));
+        txfExportDir.setPreferredSize(new Dimension(MainWindow.px(320), MainWindow.px(38)));
 
-        JButton btnBrowse = new JButton("…");
-        btnBrowse.setFont(MainWindow.font(Font.PLAIN, 11));
-        btnBrowse.setFocusPainted(false);
-        btnBrowse.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        JButton btnBrowse = new Ui.Button("Examinar…", Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
+        btnBrowse.setPreferredSize(new Dimension(btnBrowse.getPreferredSize().width, MainWindow.px(38)));
         btnBrowse.addActionListener(e -> {
             javax.swing.JFileChooser fc = new javax.swing.JFileChooser(txfExportDir.getText());
             fc.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
@@ -152,7 +159,7 @@ public class ConfigDialog extends JDialog {
             }
         });
 
-        JPanel dirRow = new JPanel(new BorderLayout(MainWindow.px(6), 0));
+        JPanel dirRow = new JPanel(new BorderLayout(MainWindow.px(10), 0));
         dirRow.setOpaque(false);
         dirRow.add(txfExportDir, BorderLayout.CENTER);
         dirRow.add(btnBrowse,    BorderLayout.EAST);
@@ -164,12 +171,13 @@ public class ConfigDialog extends JDialog {
     }
 
     private JPanel buildButtons() {
-        JButton btnSave   = solidBtn("Guardar", MainWindow.FLUSH_ORANGE, MainWindow.CHELSEA_GEM);
-        JButton btnCancel = outlineBtn("Cancelar", MainWindow.SCI_BLUE);
+        JButton btnSave   = new Ui.Button("Guardar",  Ui.Kind.PRIMARY);
+        JButton btnCancel = new Ui.Button("Cancelar", Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
 
-        Dimension sz = new Dimension(MainWindow.px(110), MainWindow.px(34));
+        Dimension sz = new Dimension(MainWindow.px(120), MainWindow.px(38));
         btnSave.setPreferredSize(sz);
         btnCancel.setPreferredSize(sz);
+        getRootPane().setDefaultButton(btnSave);
 
         btnSave.addActionListener(e -> {
             if (save()) {
@@ -181,11 +189,13 @@ public class ConfigDialog extends JDialog {
         });
         btnCancel.addActionListener(e -> dispose());
 
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.RIGHT, MainWindow.px(8), MainWindow.px(8)));
-        bar.setBackground(new Color(0xF5F5F5));
-        bar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, MainWindow.SILVER));
-        bar.add(btnCancel);
-        bar.add(btnSave);
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBackground(Ui.BG);
+        bar.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, Ui.CARD_BORDER),
+            BorderFactory.createEmptyBorder(
+                MainWindow.px(14), MainWindow.px(28), MainWindow.px(14), MainWindow.px(28))));
+        bar.add(Ui.buttonRow(FlowLayout.RIGHT, btnCancel, btnSave), BorderLayout.EAST);
         return bar;
     }
 
@@ -225,39 +235,8 @@ public class ConfigDialog extends JDialog {
 
     private static JLabel label(String text) {
         JLabel l = new JLabel(text);
-        l.setFont(MainWindow.font(Font.PLAIN, 11));
-        l.setForeground(MainWindow.MID_GRAY);
+        l.setFont(MainWindow.font(Font.BOLD, 12));
+        l.setForeground(MainWindow.MINE_SHAFT);
         return l;
-    }
-
-    private static JButton solidBtn(String label, Color bg, Color hover) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(MainWindow.WHITE);
-        btn.setBackground(bg);
-        btn.setOpaque(true);
-        btn.setBorderPainted(false);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { if (btn.isEnabled()) btn.setBackground(hover); }
-            public void mouseExited(MouseEvent e)  { btn.setBackground(bg); }
-        });
-        return btn;
-    }
-
-    private static JButton outlineBtn(String label, Color c) {
-        JButton btn = new JButton(label);
-        btn.setFont(MainWindow.font(Font.PLAIN, 12));
-        btn.setForeground(c);
-        btn.setBackground(MainWindow.WHITE);
-        btn.setOpaque(true);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(c, 1),
-            BorderFactory.createEmptyBorder(
-                MainWindow.px(6), MainWindow.px(12), MainWindow.px(6), MainWindow.px(12))));
-        return btn;
     }
 }

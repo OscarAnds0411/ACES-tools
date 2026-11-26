@@ -11,6 +11,14 @@
     <property name="project.name" value="validador-aces"/>
     <property name="project.version" value="1.0.0"/>
     <property name="main.class" value="com.validador.aces.Launcher"/>
+
+    <!-- Instalador Windows (jpackage). Requiere JDK 14+ y, para .msi/.exe, WiX Toolset 3.x en el PATH -->
+    <property name="installer.dir" value="installer"/>
+    <property name="installer.type" value="msi"/>
+    <property name="jpackage.exe" value="jpackage"/>
+    <property name="installer.vendor" value="ACES Team"/>
+    <!-- No cambiar nunca: identifica el producto para que las nuevas versiones actualicen la instalación anterior -->
+    <property name="installer.upgrade.uuid" value="6f3c2a1e-9b7d-4c8e-a1f2-3d5e7b9c0a14"/>
     
     <!-- Classpath -->
     <path id="classpath">
@@ -88,6 +96,77 @@
         <echo message="JAR empaquetado: ${dist.dir}/${project.name}.jar"/>
     </target>
     
+    <!-- Target: Package portable (sin WiX: carpeta con Java incluido + zip para repartir; se descomprime y se abre el .exe) -->
+    <target name="package-portable" depends="jar" description="Generar app portable (zip) con jpackage, sin WiX">
+        <echo message="Generando app portable con jpackage..."/>
+        <!-- Remove-Item -Force: el .exe generado por jpackage es de solo lectura y <delete> no lo borra -->
+        <exec executable="powershell" failonerror="true">
+            <arg value="-NoProfile"/>
+            <arg value="-Command"/>
+            <arg value="Remove-Item -LiteralPath '${installer.dir}/Validador ACES' -Recurse -Force -ErrorAction SilentlyContinue"/>
+        </exec>
+        <delete file="${installer.dir}/${project.name}-portable.zip"/>
+        <mkdir dir="${installer.dir}"/>
+        <exec executable="${jpackage.exe}" failonerror="true">
+            <arg value="--type"/>
+            <arg value="app-image"/>
+            <arg value="--name"/>
+            <arg value="Validador ACES"/>
+            <arg value="--app-version"/>
+            <arg value="${project.version}"/>
+            <arg value="--vendor"/>
+            <arg value="${installer.vendor}"/>
+            <arg value="--input"/>
+            <arg value="${dist.dir}"/>
+            <arg value="--main-jar"/>
+            <arg value="${project.name}.jar"/>
+            <arg value="--main-class"/>
+            <arg value="${main.class}"/>
+            <arg value="--dest"/>
+            <arg value="${installer.dir}"/>
+        </exec>
+        <zip destfile="${installer.dir}/${project.name}-portable.zip">
+            <zipfileset dir="${installer.dir}/Validador ACES" prefix="Validador ACES"/>
+        </zip>
+        <echo message="Zip listo: ${installer.dir}/${project.name}-portable.zip (descomprimir y abrir Validador ACES.exe)"/>
+    </target>
+
+    <!-- Target: Package installer (instalador con Java incluido; el usuario no necesita instalar nada) -->
+    <target name="package-installer" depends="jar" description="Generar instalador Windows (.msi) con jpackage">
+        <echo message="Generando instalador ${installer.type} con jpackage..."/>
+        <delete dir="${installer.dir}" quiet="true"/>
+        <mkdir dir="${installer.dir}"/>
+
+        <!-- input dist: jpackage copia validador-aces.jar y lib/ junto a la app, así se respeta el Class-Path del manifest -->
+
+        <exec executable="${jpackage.exe}" failonerror="true">
+            <arg value="--type"/>
+            <arg value="${installer.type}"/>
+            <arg value="--name"/>
+            <arg value="Validador ACES"/>
+            <arg value="--app-version"/>
+            <arg value="${project.version}"/>
+            <arg value="--vendor"/>
+            <arg value="${installer.vendor}"/>
+            <arg value="--description"/>
+            <arg value="Validador de Atributos ACES"/>
+            <arg value="--input"/>
+            <arg value="${dist.dir}"/>
+            <arg value="--main-jar"/>
+            <arg value="${project.name}.jar"/>
+            <arg value="--main-class"/>
+            <arg value="${main.class}"/>
+            <arg value="--dest"/>
+            <arg value="${installer.dir}"/>
+            <arg value="--win-menu"/>
+            <arg value="--win-shortcut"/>
+            <arg value="--win-dir-chooser"/>
+            <arg value="--win-upgrade-uuid"/>
+            <arg value="${installer.upgrade.uuid}"/>
+        </exec>
+        <echo message="Instalador generado en: ${installer.dir}"/>
+    </target>
+
     <!-- Target: Run -->
     <target name="run" depends="jar" description="Ejecutar aplicación">
         <echo message="Ejecutando ${project.name}..."/>
@@ -160,6 +239,7 @@
         <echo message="  ant run       - Compilar, empaquetar y ejecutar"/>
         <echo message="  ant javadoc   - Generar documentación"/>
         <echo message="  ant test      - Ejecutar tests"/>
+        <echo message="  ant package-installer - Generar instalador Windows (.msi) con jpackage"/>
         <echo message="  ant all       - Ejecutar clean, compile, jar, javadoc"/>
         <echo message="  ant info      - Mostrar esta información"/>
         <echo message="========================================="/>

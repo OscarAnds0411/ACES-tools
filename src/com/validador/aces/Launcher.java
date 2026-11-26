@@ -23,8 +23,8 @@ public class Launcher {
      * @param args argumentos de línea de comandos (no utilizados en la versión actual)
      */
     public static void main(String[] args) {
-        // Configurar look and feel a Nimbus para una apariencia moderna
-        initializeLookAndFeel();
+        // Nimbus con los colores base ajustados a la paleta de la aplicación
+        Ui.installLookAndFeel();
 
         // Ejecutar la GUI en el EDT (thread-safe para Swing)
         SwingUtilities.invokeLater(() -> {
@@ -46,22 +46,4 @@ public class Launcher {
         });
     }
 
-    /**
-     * Inicializa el look and feel de Nimbus para una apariencia moderna y consistente.
-     *
-     * Si Nimbus no está disponible en el sistema, se usa el look and feel por defecto.
-     */
-    private static void initializeLookAndFeel() {
-        try {
-            for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
-                if ("Nimbus".equals(info.getName())) {
-                    UIManager.setLookAndFeel(info.getClassName());
-                    break;
-                }
-            }
-        } catch (Exception e) {
-            // Si Nimbus no está disponible, usar el look and feel por defecto
-            // No es un error crítico, la aplicación funciona correctamente de todas formas
-        }
-    }
 }
