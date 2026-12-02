@@ -17,11 +17,13 @@ import org.dhatim.fastexcel.Color;
 import org.dhatim.fastexcel.Workbook;
 import org.dhatim.fastexcel.Worksheet;
 
+import com.validador.aces.comparison.BatchSummary;
 import com.validador.aces.comparison.ComplianceCalculator;
 import com.validador.aces.comparison.ProductLineSummary;
 import com.validador.aces.models.ComparisonResult;
 import com.validador.aces.models.ValidationError;
 import com.validador.aces.validation.AttributeValidator;
+import com.validador.aces.validation.ValueQuality;
 
 /**
  * Generador de reportes de auditoría ACES en formato Excel (.xlsx).
@@ -68,6 +70,9 @@ public class ExcelReportGenerator extends ReportGenerator {
     /** Título de la sección con los números de parte a los que les falta algún atributo. */
     public static final String PART_NUMBER_GAPS_SECTION = "Numeros de Parte con Faltantes";
 
+    /** Título de la sección con los valores sospechosos en atributos requeridos. */
+    public static final String SUSPICIOUS_VALUES_SECTION = "Valores Sospechosos en Atributos Requeridos";
+
     private static final DateTimeFormatter DATE_FORMAT =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -101,22 +106,25 @@ public class ExcelReportGenerator extends ReportGenerator {
      * Genera un reporte de auditoría para un lote de aplicaciones agrupadas
      * por línea de producto.
      *
-     * <p>El agrupamiento lo provee el llamador (que conoce la línea de
-     * producto de cada aplicación en el momento de comparar), ya que
-     * {@link ComparisonResult} no almacena la línea de producto. El reporte
-     * resultante contiene tres secciones:</p>
+     * <p>El agrupamiento lo provee el llamador; la GUI usa
+     * {@code ResultGrouping.byProductLine} (la línea que resolvió el
+     * comparador). El reporte resultante contiene cinco secciones:</p>
      * <ol>
-     *   <li><b>Resumen Ejecutivo</b>: totales agregados (aplicaciones
-     *       auditadas, 100% compliant, con faltantes, sin clasificar) y
-     *       compliance promedio.</li>
+     *   <li><b>Resumen Ejecutivo</b>: las métricas de {@link BatchSummary}
+     *       (aplicaciones auditadas, 100% compliant, con faltantes, sin
+     *       clasificar, N/A, líneas, compliance promedio y valores sospechosos).</li>
      *   <li><b>{@value #MISSING_ATTRIBUTES_SECTION}</b>: una fila por cada
      *       atributo requerido faltante, con aplicación, producto y atributo.</li>
+     *   <li><b>{@value #SUSPICIOUS_VALUES_SECTION}</b>: una fila por cada valor
+     *       sospechoso en un requerido (aplicación, línea, atributo, tipo, valor).</li>
      *   <li><b>{@value #PRODUCT_LINE_STATS_SECTION}</b>: métricas agregadas por
      *       línea de producto (apps, requeridos, satisfechos, compliance %).</li>
+     *   <li><b>{@value #PART_NUMBER_GAPS_SECTION}</b>: requeridos y opcionales
+     *       faltantes por número de parte.</li>
      * </ol>
      *
      * @param resultsByProductLine mapa de nombre de línea de producto a sus resultados de comparación
-     * @return reporte de lote con las tres secciones descritas
+     * @return reporte de lote con las cinco secciones descritas
      * @throws IllegalArgumentException si {@code resultsByProductLine} es null
      */
     public Report generateBatchReport(Map<String, List<ComparisonResult>> resultsByProductLine) {
@@ -127,60 +135,39 @@ public class ExcelReportGenerator extends ReportGenerator {
         Report report = new Report("Reporte de Auditoria ACES");
         report.addSection(buildBatchSummarySection(resultsByProductLine));
         report.addSection(buildBatchMissingAttributesSection(resultsByProductLine));
+        report.addSection(buildSuspiciousValuesSection(resultsByProductLine));
         report.addSection(buildProductLineStatsSection(resultsByProductLine));
         report.addSection(buildPartNumberGapsSection(resultsByProductLine));
         return report;
     }
 
     /**
-     * Construye la sección de resumen ejecutivo agregada de un lote.
+     * Construye la sección de resumen ejecutivo agregada de un lote, con las mismas
+     * métricas que muestra la pantalla de resultados ({@link BatchSummary}).
      */
     private ReportSection buildBatchSummarySection(
             Map<String, List<ComparisonResult>> resultsByProductLine) {
-        int totalApps = 0;
-        int fullCompliance = 0;
-        int withMissing = 0;
-        int unclassified = 0;
-        int notApplicable = 0;
-        double complianceSum = 0.0;
-        int complianceCounted = 0;
-
-        for (List<ComparisonResult> group : resultsByProductLine.values()) {
-            for (ComparisonResult r : group) {
-                totalApps++;
-                if (isUnclassified(r)) {
-                    unclassified++;
-                    continue;
-                }
-                if (!r.isApplicable()) {
-                    notApplicable++;
-                    continue;
-                }
-                complianceSum += r.getCompliancePercentage();
-                complianceCounted++;
-                if (r.getInvalidAttributes() > 0) {
-                    withMissing++;
-                } else {
-                    fullCompliance++;
-                }
-            }
-        }
-
-        String averageCompliance = complianceCounted == 0
-            ? "N/A" : String.format("%.1f%%", complianceSum / complianceCounted);
+        BatchSummary summary = BatchSummary.of(resultsByProductLine);
 
         List<String> headers = new ArrayList<>();
         headers.add("Metrica");
         headers.add("Valor");
 
         ReportSection section = new ReportSection("Resumen Ejecutivo", headers);
-        section.addRow(row("Total de aplicaciones auditadas", String.valueOf(totalApps)));
-        section.addRow(row("Aplicaciones con 100% compliance", String.valueOf(fullCompliance)));
-        section.addRow(row("Aplicaciones con atributos faltantes", String.valueOf(withMissing)));
-        section.addRow(row("Aplicaciones sin clasificar (producto no hallado)", String.valueOf(unclassified)));
-        section.addRow(row("Aplicaciones sin atributos requeridos (N/A)", String.valueOf(notApplicable)));
-        section.addRow(row("Lineas de producto auditadas", String.valueOf(resultsByProductLine.size())));
-        section.addRow(row("Compliance promedio (clasificadas, con requisitos)", averageCompliance));
+        section.addRow(row("Total de aplicaciones auditadas", String.valueOf(summary.getTotal())));
+        section.addRow(row("Aplicaciones con 100% compliance", String.valueOf(summary.getFullCompliance())));
+        section.addRow(row("Aplicaciones con atributos faltantes", String.valueOf(summary.getWithMissing())));
+        section.addRow(row("Aplicaciones sin clasificar (producto no hallado)",
+            String.valueOf(summary.getUnclassified())));
+        section.addRow(row("Aplicaciones sin atributos requeridos (N/A)",
+            String.valueOf(summary.getNotApplicable())));
+        section.addRow(row("Lineas de producto auditadas", String.valueOf(summary.getProductLines())));
+        section.addRow(row("Compliance promedio (clasificadas, con requisitos)",
+            summary.getAverageComplianceLabel()));
+        section.addRow(row("Aplicaciones con valores sospechosos en requeridos (no afectan el compliance)",
+            String.valueOf(summary.getSuspiciousApplications())));
+        section.addRow(row("Celdas con valores sospechosos en requeridos",
+            String.valueOf(summary.getSuspiciousCells())));
         return section;
     }
 
@@ -212,6 +199,41 @@ public class ExcelReportGenerator extends ReportGenerator {
 
         if (!anyMissing) {
             section.addRow(row("-", "-", "Sin atributos requeridos faltantes en el lote"));
+        }
+        return section;
+    }
+
+    /**
+     * Construye la sección con una fila por valor sospechoso en un atributo
+     * requerido (error de Excel, solo símbolos o solo espacios invisibles). Esos
+     * valores cuentan como presentes; esta sección dice dónde revisarlos. Los
+     * espacios invisibles se muestran por su código (U+00A0), porque no se ven.
+     */
+    private ReportSection buildSuspiciousValuesSection(
+            Map<String, List<ComparisonResult>> resultsByProductLine) {
+        List<String> headers = new ArrayList<>();
+        headers.add("Aplicacion");
+        headers.add("Linea de Producto");
+        headers.add("Atributo");
+        headers.add("Tipo");
+        headers.add("Valor");
+
+        ReportSection section = new ReportSection(SUSPICIOUS_VALUES_SECTION, headers);
+        boolean any = false;
+        for (Map.Entry<String, List<ComparisonResult>> entry : resultsByProductLine.entrySet()) {
+            for (ComparisonResult r : entry.getValue()) {
+                for (ValidationError warning : r.getWarnings()) {
+                    ValueQuality quality = AttributeValidator.qualityOf(warning.getCode());
+                    if (quality == null) continue;
+                    section.addRow(row(r.getApplicationName(), entry.getKey(),
+                        warning.getAttributeName() != null ? warning.getAttributeName() : "-",
+                        quality.getLabel(), ValueQuality.display(warning.getInvalidValue())));
+                    any = true;
+                }
+            }
+        }
+        if (!any) {
+            section.addRow(row("-", "-", "-", "-", "Sin valores sospechosos en atributos requeridos"));
         }
         return section;
     }
@@ -483,15 +505,6 @@ public class ExcelReportGenerator extends ReportGenerator {
     }
 
     // ── Utilidades ─────────────────────────────────────────────────────────────
-
-    private boolean isUnclassified(ComparisonResult result) {
-        for (ValidationError warning : result.getWarnings()) {
-            if (AttributeValidator.PRODUCT_LINE_NOT_FOUND.equals(warning.getCode())) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     private List<String> row(String... values) {
         List<String> r = new ArrayList<>(values.length);

@@ -17,12 +17,9 @@ import com.validador.aces.validation.AttributeValidator;
  * comparación de una sola aplicación y las métricas agregadas por línea de
  * producto o por lote.
  *
- * <p>{@code ComparisonResult} no almacena la línea de producto como campo
- * propio (solo el nombre de catálogo y de aplicación), por lo que el
- * agrupamiento por línea de producto en
- * {@link #calculateByProductLine(Map)} debe ser resuelto por el llamador
- * (por ejemplo, el orquestador que ejecuta las comparaciones conoce la
- * línea de producto de cada aplicación en el momento de agrupar).</p>
+ * <p>Los métodos por línea de producto reciben los resultados ya agrupados;
+ * la agrupación común (por la línea que resolvió el {@link Comparator}) es
+ * {@link ResultGrouping#byProductLine(java.util.List)}.</p>
  */
 public class ComplianceCalculator {
 
@@ -30,15 +27,11 @@ public class ComplianceCalculator {
      * Calcula las métricas de cumplimiento globales de un único resultado
      * de comparación.
      *
-     * <p>El nombre de la línea de producto se obtiene, si es posible, del
-     * primer {@link ValidationError} (entre errores y advertencias) que
-     * tenga un {@code productLine} no null. Si el resultado está 100%
-     * compliant y no se generó ninguna entrada de error/advertencia con
-     * dicha información (por ejemplo, cuando no hubo ningún atributo
-     * faltante ni advertencia de producto no encontrado), el nombre de
-     * línea de producto quedará como null; esta es una limitación conocida
-     * derivada de que {@code ComparisonResult} no expone directamente la
-     * línea de producto.</p>
+     * <p>El nombre de la línea de producto es la línea resuelta por el
+     * {@link Comparator} ({@link ComparisonResult#getProductLineName()}). Si el
+     * resultado no la trae (por ejemplo, uno construido a mano), se toma del
+     * primer {@link ValidationError} (entre errores y advertencias) que tenga
+     * un {@code productLine} no null, y si tampoco hay ninguno queda null.</p>
      *
      * @param result resultado de comparación de una aplicación
      * @return métricas de cumplimiento calculadas a partir del resultado
@@ -165,6 +158,10 @@ public class ComplianceCalculator {
     }
 
     private String findProductLineName(ComparisonResult result) {
+        // La línea resuelta por el Comparator, si el resultado la trae
+        if (result.getProductLineName() != null) {
+            return result.getProductLineName();
+        }
         for (ValidationError error : result.getErrors()) {
             if (error.getProductLine() != null) {
                 return error.getProductLine();

@@ -9,6 +9,8 @@ import java.awt.GridLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +58,8 @@ public class CatalogLoadPanel extends JPanel {
     private final MainWindow window;
     private File   selectedFile  = null;
     private String selectedSheet = null;
+    /** Ya se leyeron los nombres de hoja del archivo elegido. */
+    private boolean sheetsReady  = false;
 
     // ── Componentes mutables ──────────────────────────────────────────────
     private final JTextField         pathField;
@@ -108,6 +112,8 @@ public class CatalogLoadPanel extends JPanel {
         add(buildContent(), BorderLayout.CENTER);
 
         wireActions();
+        window.getSession().addStateListener(this::updateButtons);
+        updateButtons();
     }
 
     // ── Layout ────────────────────────────────────────────────────────────
@@ -259,7 +265,7 @@ public class CatalogLoadPanel extends JPanel {
         btnLoad.addActionListener(e -> loadCatalog());
         sheetCombo.addActionListener(e -> {
             selectedSheet = (String) sheetCombo.getSelectedItem();
-            btnLoad.setEnabled(selectedSheet != null && !selectedSheet.isEmpty());
+            updateButtons();
         });
     }
 
@@ -272,18 +278,24 @@ public class CatalogLoadPanel extends JPanel {
         chooser.setAcceptAllFileFilterUsed(false);
 
         if (chooser.showOpenDialog(window) != JFileChooser.APPROVE_OPTION) return;
+        File chosen = chooser.getSelectedFile();
+        lastDir = chosen.getParentFile();
 
-        selectedFile = chooser.getSelectedFile();
-        lastDir      = selectedFile.getParentFile();
+        // Con un ACES cargado, cambiar de catálogo lo descarta: el usuario decide
+        if (!confirmDiscardAces()) return;
+
+        selectedFile = chosen;
         pathField.setText(selectedFile.getAbsolutePath());
 
         // Resetear estado anterior
-        btnLoad.setEnabled(false);
+        sheetsReady   = false;
+        selectedSheet = null;
         resultCard.setVisible(false);
         sheetSection.setVisible(false);
         sheetStatus.setText("Leyendo hojas…");
         sheetStatus.setForeground(MainWindow.MID_GRAY);
         sheetCombo.setModel(new DefaultComboBoxModel<>());
+        updateButtons();
 
         loadSheetNames(selectedFile);
     }
@@ -319,12 +331,13 @@ public class CatalogLoadPanel extends JPanel {
 
                     sheetStatus.setVisible(false);
                     selectedSheet = (String) sheetCombo.getSelectedItem();
-                    btnLoad.setEnabled(selectedSheet != null);
+                    sheetsReady = true;
                 } catch (Exception ex) {
                     sheetStatus.setText("No se pudieron leer las hojas del archivo.");
                     sheetStatus.setForeground(MainWindow.C_ERROR);
-                    btnLoad.setEnabled(false);
+                    sheetsReady = false;
                 }
+                updateButtons();
                 revalidate();
                 repaint();
             }
@@ -333,13 +346,16 @@ public class CatalogLoadPanel extends JPanel {
 
     /** Parsea el catálogo en background usando la hoja seleccionada. */
     private void loadCatalog() {
-        btnLoad.setEnabled(false);
-        btnBrowse.setEnabled(false);
-        window.setButtonsEnabled(false);
-        window.setStatus("Cargando catálogo…  Por favor espere.");
-
+        final AuditSession session = window.getSession();
         final File   file  = selectedFile;
         final String sheet = selectedSheet;
+        if (file == null || sheet == null) return;
+        if (session.isOperationInProgress()) return;
+        // Volver a pulsar "Cargar catálogo" con un ACES cargado también lo descartaría
+        if (!confirmDiscardAces()) return;
+        // Una sola operación larga a la vez (carga, auditoría o exportación)
+        if (!session.tryBeginOperation()) return;
+        window.setStatus("Cargando catálogo…  Por favor espere.");
 
         // El parser se crea aquí para leer sus avisos al terminar la carga
         final ExcelCatalogParser parser = new ExcelCatalogParser();
@@ -353,33 +369,173 @@ public class CatalogLoadPanel extends JPanel {
             protected void done() {
                 try {
                     Catalog catalog = get();
-                    window.setLoadedCatalog(catalog);
+                    // Otro catálogo descarta el ACES cargado (se leyó con otras columnas)
+                    session.setCatalog(catalog, file, sheet);
                     showSuccess(catalog, sheet);
-                    showWarnings(parser.getWarnings());
+                    // La próxima vez que se abra la aplicación, este catálogo se carga solo
+                    boolean remembered = rememberCatalog(file, sheet);
+                    showWarnings(parser.getWarnings(), true);
                     window.setStatus(
                         "✔  Catálogo cargado — "
                             + fmt(catalog.getProductLineCount())
-                            + " líneas de producto.",
+                            + " líneas de producto."
+                            + (remembered ? "" : "  ⚠ No se pudo guardar su ruta para la próxima vez."),
                         MainWindow.C_OK);
                 } catch (ExecutionException ex) {
                     Throwable cause = ex.getCause();
+                    session.setCatalog(null, null, null);
+                    resultCard.setVisible(false);
                     JOptionPane.showMessageDialog(window,
                         "No se pudo cargar el catálogo:\n\n"
                             + (cause != null ? cause.getMessage() : ex.getMessage()),
                         "Error de carga", JOptionPane.ERROR_MESSAGE);
                     window.setStatus("✘  Error al cargar el catálogo.", MainWindow.C_ERROR);
-                    window.setLoadedCatalog(null);
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(window, "Error inesperado:\n\n" + ex.getMessage(),
                         "Error", JOptionPane.ERROR_MESSAGE);
                     window.setStatus("✘  Error inesperado.", MainWindow.C_ERROR);
                 } finally {
-                    btnLoad.setEnabled(true);
-                    btnBrowse.setEnabled(true);
-                    window.setButtonsEnabled(true);
+                    session.endOperation();
                 }
             }
         }.execute();
+    }
+
+    /**
+     * Carga en segundo plano el catálogo guardado en la configuración (el último que
+     * se cargó correctamente). Se llama al abrir la aplicación. Si no hay ninguno
+     * guardado, no hace nada.
+     * <ul>
+     *   <li>Si se lee bien, queda cargado, su tarjeta se llena (los avisos de lectura
+     *       se muestran en la tarjeta y en la barra de estado, sin ventana emergente)
+     *       y se abre la pantalla del ACES.</li>
+     *   <li>Si el archivo ya no está en su ruta, avisa y abre la pantalla del catálogo
+     *       para cargarlo a mano.</li>
+     *   <li>Si no se puede leer, muestra la causa y abre la pantalla del catálogo con
+     *       la ruta puesta y sus hojas, para reintentar.</li>
+     * </ul>
+     * La ruta guardada nunca se borra aquí (puede ser una unidad de red desconectada
+     * un momento): solo la reemplaza otra carga correcta.
+     */
+    public void loadSavedCatalog() {
+        AppConfig config = AppConfig.forCurrentUser();
+        final File file = config.getCatalogFile();
+        if (file == null) return;
+        String savedSheet = config.getCatalogSheet();
+        final String sheet = savedSheet != null ? savedSheet : ExcelCatalogParser.DEFAULT_SHEET_NAME;
+        final AuditSession session = window.getSession();
+        if (session.hasCatalog() || !session.tryBeginOperation()) return;
+        window.setStatus("Cargando el catálogo guardado…  " + file.getName());
+
+        final ExcelCatalogParser parser = new ExcelCatalogParser();
+        new SwingWorker<Catalog, Void>() {
+            @Override
+            protected Catalog doInBackground() throws Exception {
+                // En una unidad de red, comprobar el archivo puede tardar: nunca en el hilo de Swing
+                if (!file.isFile()) throw new FileNotFoundException(file.getPath());
+                return parser.parse(file, sheet);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    Catalog catalog = get();
+                    session.setCatalog(catalog, file, sheet);
+                    selectedFile  = file;
+                    selectedSheet = sheet;
+                    sheetsReady   = false;
+                    lastDir       = file.getParentFile();
+                    pathField.setText(file.getAbsolutePath());
+                    showSuccess(catalog, sheet);
+                    List<String> warnings = parser.getWarnings();
+                    showWarnings(warnings, false);
+                    window.setStatus(
+                        "✔  Catálogo cargado automáticamente: "
+                            + fmt(catalog.getProductLineCount()) + " líneas de producto."
+                            + (warnings.isEmpty() ? ""
+                                : "  ⚠ " + warnings.size() + " avisos de lectura (ver la pantalla del catálogo)."),
+                        MainWindow.C_OK);
+                    window.showCard(MainWindow.CARD_ACES);
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    window.showCard(MainWindow.CARD_CATALOG);
+                    if (cause instanceof FileNotFoundException) {
+                        window.setStatus("⚠  No se encontró el catálogo guardado; cárguelo de nuevo.",
+                            MainWindow.C_ERROR);
+                        JOptionPane.showMessageDialog(window,
+                            "No se encontró el catálogo guardado en:\n" + file.getAbsolutePath()
+                                + "\n\nCárguelo de nuevo; la nueva ruta quedará guardada.",
+                            "Catálogo no encontrado", JOptionPane.WARNING_MESSAGE);
+                    } else {
+                        // Ruta puesta y hojas a la vista para reintentar con otra hoja
+                        selectedFile = file;
+                        lastDir      = file.getParentFile();
+                        pathField.setText(file.getAbsolutePath());
+                        loadSheetNames(file);
+                        window.setStatus("✘  No se pudo cargar el catálogo guardado.", MainWindow.C_ERROR);
+                        JOptionPane.showMessageDialog(window,
+                            "No se pudo cargar el catálogo guardado:\n" + file.getAbsolutePath()
+                                + "\n\n" + (cause != null ? cause.getMessage() : ex.getMessage())
+                                + "\n\nElija la hoja y vuelva a cargarlo, o cargue otro catálogo.",
+                            "Error de carga", JOptionPane.ERROR_MESSAGE);
+                    }
+                } catch (Exception ex) {
+                    window.setStatus("✘  Error inesperado al cargar el catálogo guardado.", MainWindow.C_ERROR);
+                } finally {
+                    session.endOperation();
+                }
+            }
+        }.execute();
+    }
+
+    /**
+     * Guarda la ruta y la hoja del catálogo para cargarlo solo al abrir la aplicación.
+     *
+     * @return {@code false} si no se pudo escribir la configuración
+     */
+    private static boolean rememberCatalog(File file, String sheet) {
+        try {
+            AppConfig.forCurrentUser().saveCatalog(file, sheet);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Si hay un ACES cargado, pregunta si se cambia de catálogo: el ACES se lee con
+     * las columnas del catálogo, así que el cambio lo descarta junto con sus
+     * resultados. Si se confirma, lo descarta en ese momento. Por defecto, y si se
+     * cierra el diálogo, se sigue con el actual. Sin ACES cargado no pregunta.
+     *
+     * @return {@code true} si se puede seguir con el cambio de catálogo
+     */
+    private boolean confirmDiscardAces() {
+        AuditSession session = window.getSession();
+        if (!session.hasAces()) return true;
+        File aces = session.getAcesFile();
+        Object[] options = {"Cambiar de catálogo", "Seguir con el actual"};
+        int choice = JOptionPane.showOptionDialog(window,
+            "Hay un archivo ACES cargado:\n" + (aces != null ? aces.getAbsolutePath() : "-")
+                + "\n\nEl ACES se lee con las columnas del catálogo, así que al cambiar de catálogo "
+                + "se descartan el ACES, sus resultados y sus estadísticas, y habrá que volver a "
+                + "cargarlo. El historial de auditorías se conserva.",
+            "Cambiar de catálogo", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+            null, options, options[1]);
+        if (choice != 0) return false;
+        session.discardAces();
+        return true;
+    }
+
+    /**
+     * Activa los botones del panel: nada durante una operación larga (carga,
+     * auditoría o exportación); "Cargar catálogo" además necesita archivo y hoja.
+     */
+    private void updateButtons() {
+        boolean idle = !window.getSession().isOperationInProgress();
+        btnBrowse.setEnabled(idle);
+        btnLoad.setEnabled(idle && selectedFile != null && sheetsReady
+            && selectedSheet != null && !selectedSheet.isEmpty());
     }
 
     private void showSuccess(Catalog catalog, String sheetName) {
@@ -411,11 +567,13 @@ public class CatalogLoadPanel extends JPanel {
     }
 
     /**
-     * Muestra los avisos del parser en la tarjeta de resultado y, si los hay, el
-     * detalle en un diálogo: un requisito desconocido o una columna sin encabezado
-     * cambian el cálculo de cumplimiento y no deben pasar desapercibidos.
+     * Muestra los avisos del parser en la tarjeta de resultado y, si los hay y
+     * {@code popup} es true, el detalle en un diálogo: un requisito desconocido o
+     * una columna sin encabezado cambian el cálculo de cumplimiento y no deben
+     * pasar desapercibidos. En la carga automática al abrir no hay diálogo (el
+     * detalle queda en el texto emergente de la tarjeta).
      */
-    private void showWarnings(List<String> warnings) {
+    private void showWarnings(List<String> warnings, boolean popup) {
         lblWarnings.setFont(MainWindow.font(Font.BOLD, 12));
         if (warnings.isEmpty()) {
             lblWarnings.setText("Ninguno");
@@ -430,6 +588,7 @@ public class CatalogLoadPanel extends JPanel {
         lblWarnings.setToolTipText("<html>"
             + detail.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>")
             + "</html>");
+        if (!popup) return;
 
         JTextArea area = new JTextArea(detail, 12, 60);
         area.setEditable(false);

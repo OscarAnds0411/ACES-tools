@@ -16,7 +16,8 @@ Cada ejecutor: lee el plan completo antes de empezar, respeta sus condiciones de
 PARADA y actualiza su fila al terminar. No hagas commit ni push salvo que el
 usuario lo pida.
 
-Comandos comunes (PowerShell, raíz del repo; línea base **120 tests**):
+Comandos comunes (PowerShell, raíz del repo; línea base **187 tests** desde
+`plans/aces-hardening-2`; los planes se escribieron con 120):
 
 ```
 $out="$env:TEMP\aces-out"; New-Item -ItemType Directory -Force $out | Out-Null
@@ -42,6 +43,17 @@ Valores de estado: TODO | IN PROGRESS | DONE | BLOCKED (motivo) | SUPERSEDED (pu
 
 Más reciente primero; pocas líneas por entrada.
 
+- **2026-12-01**: `plans/aces-hardening-2` cambió archivos que 001 y 002 citan; antes de
+  ejecutarlos, re-verificar las líneas de "Estado actual". Cambios relevantes:
+  `MainWindow` ya no guarda el estado (delega en `gui/AuditSession`: el mapa
+  atributo→columna de 002 debería ir ahí, junto al ACES, y descartarse con él);
+  `ValidationPanel.populateUI` arma las filas con `gui/ResultTableRows` (4 columnas: la
+  tercera se llama "Atributo" y también hay filas de valores sospechosos);
+  `ExcelReportGenerator` tiene 5 secciones (nueva: "Valores Sospechosos en Atributos
+  Requeridos"); `ExcelApplicationParser.processRows` recorre las filas con
+  `parsers/ExcelRows` (ya usa `Row.getRowNum()`, que es base 1 según el fuente de
+  fastexcel-reader 0.20.2); `ComparisonResult` ganó `productName` y `productLineName`;
+  línea base de tests: 187.
 - **2026-10-12**: planes 001 y 002 escritos desde `mejora.md` (M1a). Nota: `mejora.md`
   fue escrito sobre `da151fc`/`fix/UI-UX`; el árbol actual está en `1ad2131`/`main`
   y las líneas citadas se re-verificaron. Siguiente: 001.

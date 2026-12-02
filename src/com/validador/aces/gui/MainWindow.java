@@ -128,6 +128,8 @@ public class MainWindow extends JFrame {
     private final JButton btnAces;
     private final JButton btnRun;
     private final JButton btnExit;
+    /** Botón "Comenzar" de la bienvenida (se crea al armar la tarjeta de bienvenida). */
+    private JButton btnStart;
 
     private final JLabel statusLabel;
 
@@ -157,7 +159,6 @@ public class MainWindow extends JFrame {
         btnAces    = new Ui.Button("Cargar ACES",        Ui.Kind.SECONDARY).onDark();
         btnRun     = new Ui.Button("Ejecutar auditoría", Ui.Kind.PRIMARY).onDark();
         btnExit    = new Ui.Button("Salir",              Ui.Kind.DARK).onDark();
-        btnRun.setEnabled(false);
         btnRun.setToolTipText("Disponible cuando el catálogo y el ACES estén cargados");
 
         JPanel toolbar = buildToolbar();
@@ -194,9 +195,35 @@ public class MainWindow extends JFrame {
 
         // ── Listeners ────────────────────────────────────────────────────
         btnExit.addActionListener(e -> System.exit(0));
+        // Los botones siguen el estado de la sesión en el mismo evento (sin invokeLater):
+        // así un segundo clic ya encuentra el botón desactivado
+        session.addStateListener(this::updateButtons);
+        updateButtons();
 
         pack();
         setLocationRelativeTo(null);
+    }
+
+    /**
+     * Arma la ventana con todos sus paneles, la muestra y, si hay un catálogo
+     * guardado en la configuración, empieza a cargarlo en segundo plano. Es el
+     * único punto de armado (lo usan {@code Launcher} y {@link #main}). Llamar en
+     * el hilo de Swing.
+     *
+     * @return la ventana ya visible
+     */
+    public static MainWindow createAndShow() {
+        MainWindow w = new MainWindow();
+        CatalogLoadPanel catalogPanel = new CatalogLoadPanel(w);
+        new ApplicationLoadPanel(w);
+        new ValidationPanel(w);
+        new StatisticsPanel(w);
+        AuditPanel auditPanel = new AuditPanel(w);
+        w.setAuditPanel(auditPanel);
+        w.setVisible(true);
+        // El catálogo se carga una sola vez: al abrir se reutiliza el último cargado
+        catalogPanel.loadSavedCatalog();
+        return w;
     }
 
     // ── API pública ───────────────────────────────────────────────────────
@@ -233,21 +260,21 @@ public class MainWindow extends JFrame {
     }
 
     /**
-     * Habilita/deshabilita los botones de carga (durante operaciones largas).
-     *
-     * @param enabled true para habilitar
+     * Activa los botones del toolbar según la sesión: durante una operación larga
+     * solo quedan las vistas (Estadísticas, Historial); "Cargar ACES" necesita el
+     * catálogo y "Ejecutar auditoría", catálogo y ACES. Se llama en el hilo de
+     * Swing cada vez que cambia el estado de la sesión.
      */
-    public void setButtonsEnabled(boolean enabled) {
-        SwingUtilities.invokeLater(() -> {
-            btnCatalog.setEnabled(enabled);
-            btnAces.setEnabled(enabled);
-            btnExit.setEnabled(enabled);
-        });
-    }
-
-    /** Habilita/deshabilita el botón "Ejecutar auditoría". */
-    public void setRunEnabled(boolean enabled) {
-        SwingUtilities.invokeLater(() -> btnRun.setEnabled(enabled));
+    private void updateButtons() {
+        boolean idle = !session.isOperationInProgress();
+        btnCatalog.setEnabled(idle);
+        btnExit.setEnabled(idle);
+        btnAces.setEnabled(session.canLoadAces());
+        btnAces.setToolTipText(session.hasCatalog() ? null : "Cargue primero el catálogo");
+        btnRun.setEnabled(session.canRun());
+        // Con el catálogo ya cargado, la bienvenida lleva directo al ACES
+        btnStart.setEnabled(idle);
+        btnStart.setText(session.hasCatalog() ? "Continuar: cargar ACES  →" : "Comenzar: cargar catálogo  →");
     }
 
     // Accesores para que los paneles registren sus listeners
@@ -398,10 +425,14 @@ public class MainWindow extends JFrame {
         steps.add(step(3, "Ejecutar auditoría",
             "Genere el reporte de compliance y exporte los resultados a Excel."));
 
-        // Acción directa para empezar sin buscar el botón en el toolbar
-        JButton start = new Ui.Button("Comenzar: cargar catálogo  →", Ui.Kind.PRIMARY);
-        start.addActionListener(e -> btnCatalog.doClick());
-        JPanel actions = Ui.buttonRow(FlowLayout.LEFT, start);
+        // Acción directa para empezar sin buscar el botón en el toolbar; si el catálogo
+        // ya está cargado (p. ej. el guardado), lleva a la pantalla del ACES
+        btnStart = new Ui.Button("Comenzar: cargar catálogo  →", Ui.Kind.PRIMARY);
+        btnStart.addActionListener(e -> {
+            if (session.hasCatalog()) showCard(CARD_ACES);
+            else btnCatalog.doClick();
+        });
+        JPanel actions = Ui.buttonRow(FlowLayout.LEFT, btnStart);
         actions.setBorder(BorderFactory.createEmptyBorder(px(28), 0, 0, 0));
 
         JPanel inner = new JPanel(new BorderLayout());
@@ -487,87 +518,50 @@ public class MainWindow extends JFrame {
     }
 
 
-    // ── Estado de carga (gestionado por los paneles de carga) ─────────────
+    // ── Estado de la sesión (catálogo, ACES, resultados, operación en curso) ──
 
-    private com.validador.aces.models.Catalog      loadedCatalog;
-    private java.util.List<com.validador.aces.models.Application> loadedApplications;
-    private java.io.File                            loadedAcesFile;
-    private java.util.Map<String, java.util.List<com.validador.aces.models.ComparisonResult>> lastComparisonResults;
+    /** Estado compartido por los paneles; ver {@link AuditSession}. */
+    private final AuditSession session = new AuditSession();
     private final java.util.List<com.validador.aces.models.AuditReport> auditHistory = new java.util.ArrayList<>();
-    private final java.util.List<Runnable> resultsInvalidatedListeners = new java.util.ArrayList<>();
 
-    /**
-     * Registra el catálogo cargado y habilita "Ejecutar" si ambos archivos
-     * ya están disponibles.
-     *
-     * @param catalog catálogo parseado, o {@code null} para descartar
-     */
-    public void setLoadedCatalog(com.validador.aces.models.Catalog catalog) {
-        // Cambiar el catálogo deja obsoletos los resultados de la auditoría anterior
-        if (catalog != this.loadedCatalog) invalidateResults();
-        this.loadedCatalog = catalog;
-        checkCanRun();
+    /** @return la sesión de auditoría: catálogo, ACES, resultados y operación en curso */
+    public AuditSession getSession() {
+        return session;
     }
 
     /** @return catálogo cargado, o {@code null} si aún no se cargó. */
     public com.validador.aces.models.Catalog getLoadedCatalog() {
-        return loadedCatalog;
-    }
-
-    /**
-     * Registra las aplicaciones cargadas y habilita "Ejecutar" si el catálogo
-     * también está disponible.
-     *
-     * @param apps lista de aplicaciones parseadas, o {@code null} para descartar
-     */
-    public void setLoadedApplications(
-            java.util.List<com.validador.aces.models.Application> apps) {
-        // Cambiar las aplicaciones deja obsoletos los resultados de la auditoría anterior
-        if (apps != this.loadedApplications) invalidateResults();
-        this.loadedApplications = apps;
-        // Si la carga falló (null), el archivo ACES anterior ya no es el cargado:
-        // evitar que el nombre sugerido del reporte salga de un archivo descartado
-        if (apps == null) this.loadedAcesFile = null;
-        checkCanRun();
+        return session.getCatalog();
     }
 
     /** @return aplicaciones cargadas, o {@code null} si aún no se cargaron. */
     public java.util.List<com.validador.aces.models.Application> getLoadedApplications() {
-        return loadedApplications;
+        return session.getApplications();
     }
 
-    /** Activa "Ejecutar auditoría" solo cuando ambos archivos están disponibles. */
-    public void setLoadedAcesFile(java.io.File file) { this.loadedAcesFile = file; }
-    public java.io.File getLoadedAcesFile() { return loadedAcesFile; }
+    /** @return archivo ACES cargado, o {@code null}. */
+    public java.io.File getLoadedAcesFile() {
+        return session.getAcesFile();
+    }
 
     // ── Resultados de comparación (usados por StatisticsPanel) ───────────
     public void setLastComparisonResults(
             java.util.Map<String, java.util.List<com.validador.aces.models.ComparisonResult>> results) {
-        this.lastComparisonResults = results;
+        session.setResults(results);
     }
     public java.util.Map<String, java.util.List<com.validador.aces.models.ComparisonResult>>
             getLastComparisonResults() {
-        return lastComparisonResults;
+        return session.getResults();
     }
-
-    // ── Invalidación de resultados ────────────────────────────────────────
 
     /**
      * Registra un oyente que se ejecuta cuando los resultados de la última
      * auditoría dejan de ser válidos (se cargó otro catálogo u otro ACES). Los
      * paneles que muestran resultados lo usan para volver a su estado inicial.
-     * Se invoca siempre en el hilo de Swing, porque los setters de carga se
-     * llaman desde {@code SwingWorker.done()}.
+     * Se invoca en el hilo de Swing; ver {@link AuditSession}.
      */
     public void addResultsInvalidatedListener(Runnable listener) {
-        resultsInvalidatedListeners.add(listener);
-    }
-
-    private void invalidateResults() {
-        this.lastComparisonResults = null;
-        for (Runnable listener : resultsInvalidatedListeners) {
-            listener.run();
-        }
+        session.addResultsInvalidatedListener(listener);
     }
 
     // ── Historial de auditorías (usado por AuditPanel) ───────────────────
@@ -582,11 +576,6 @@ public class MainWindow extends JFrame {
     }
     public void clearAuditHistory() { auditHistory.clear(); }
 
-    private void checkCanRun() {
-        boolean ready = loadedCatalog != null && loadedApplications != null;
-        setRunEnabled(ready);
-    }
-
     // ── Punto de entrada para revisión visual ─────────────────────────────
 
     /**
@@ -595,16 +584,6 @@ public class MainWindow extends JFrame {
      */
     public static void main(String[] args) {
         Ui.installLookAndFeel();
-
-        SwingUtilities.invokeLater(() -> {
-            MainWindow w = new MainWindow();
-            new CatalogLoadPanel(w);
-            new ApplicationLoadPanel(w);
-            new ValidationPanel(w);
-            new StatisticsPanel(w);
-            AuditPanel ap = new AuditPanel(w);
-            w.setAuditPanel(ap);
-            w.setVisible(true);
-        });
+        SwingUtilities.invokeLater(MainWindow::createAndShow);
     }
 }

@@ -88,6 +88,20 @@ public final class ComparatorEquivalenceTest {
         return out;
     }
 
+    /** Valores sospechosos en requeridos (hardening 2, plan 008): mismas advertencias en ambos caminos. */
+    public static void testEquivalence_suspiciousValuesInRequired() {
+        assertCompareMatchesCompareAll(app("Test Product", "PN-NA", "EngineLiters", "#N/A"), "#N/A");
+        assertCompareMatchesCompareAll(
+            app("Multi Product", "PN-SUSP", "Attr1", "-", "Attr2", "\u00A0", "Attr3", "#REF!", "Attr4", "ok"),
+            "varios sospechosos");
+        ComparisonResult r = CMP.compare(
+            app("Multi Product", "PN-SUSP", "Attr1", "-", "Attr2", "\u00A0", "Attr3", "#REF!", "Attr4", "ok"),
+            buildCatalog());
+        Assert.assertEquals(3, r.getWarningCount(), "Tres advertencias de valor");
+        Assert.assertEquals(0, r.getErrorCount(), "Sin errores");
+        Assert.assertEquals(4, r.getValidAttributes(), "Los cuatro requeridos cuentan como presentes");
+    }
+
     private static void assertCompareMatchesCompareAll(Application application, String label) {
         Catalog cat = buildCatalog();
         ComparisonResult single = CMP.compare(application, cat);

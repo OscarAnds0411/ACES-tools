@@ -245,6 +245,9 @@ public class Comparator {
         ComparisonResult result = new ComparisonResult(application.getName(), catalog.getName());
         result.addErrors(allErrors);
         result.setPartNumber(application.getPartNumber());
+        // La agrupación por línea (estadísticas, reporte) usa la línea resuelta aquí
+        result.setProductName(application.getProductName());
+        result.setProductLineName(line != null ? line.getName() : null);
 
         if (line != null) {
             int total = schema.getRequiredAttributes().size();
@@ -263,7 +266,12 @@ public class Comparator {
         return result;
     }
 
-    private String normalizeKey(String value) {
+    /**
+     * Clave con la que se busca una línea por nombre: sin espacios en los extremos y
+     * en minúsculas; null si el nombre está vacío. {@link ResultGrouping} usa la
+     * misma para agrupar las aplicaciones sin clasificar.
+     */
+    static String normalizeKey(String value) {
         if (value == null || value.trim().isEmpty()) {
             return null;
         }
@@ -303,13 +311,17 @@ public class Comparator {
     private void recordBatchAudit(List<ComparisonResult> results, long durationMillis) {
         int totalErrors = 0;
         int totalWarnings = 0;
+        int suspiciousValues = 0;
         for (ComparisonResult r : results) {
             totalErrors += r.getErrorCount();
             totalWarnings += r.getWarningCount();
+            suspiciousValues += BatchSummary.countSuspiciousValues(r);
         }
 
         String details = "Comparación por lote de " + results.size() + " aplicaciones";
-        String resultSummary = String.format("Total errores: %d, Total advertencias: %d", totalErrors, totalWarnings);
+        // Las advertencias incluyen las aplicaciones sin clasificar y los valores sospechosos
+        String resultSummary = String.format("Total errores: %d, Total advertencias: %d, Valores sospechosos: %d",
+            totalErrors, totalWarnings, suspiciousValues);
 
         AuditReport report = new AuditReport(user, AuditAction.COMPARISON, details, resultSummary);
         report.setDurationMillis(durationMillis);

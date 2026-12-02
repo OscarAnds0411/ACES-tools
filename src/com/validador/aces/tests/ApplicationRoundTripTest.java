@@ -155,6 +155,101 @@ public final class ApplicationRoundTripTest {
         return tmp;
     }
 
+    // ── Valores sospechosos leídos de un .xlsx (hardening 2, plan 008) ────
+
+    /**
+     * Un ACES con un error de Excel real (celda de tipo error), un BUSCARV con
+     * resultado #N/A, un "-", un espacio de no separación, una celda con solo
+     * espacios ASCII y un valor correcto en el atributo requerido EngineLiters.
+     */
+    public static void testRoundTrip_suspiciousValues_warningsWithoutChangingCompliance() throws Exception {
+        File tmp = File.createTempFile("roundtrip_suspicious_", ".xlsx");
+        try {
+            try (OutputStream os = new FileOutputStream(tmp)) {
+                Workbook wb = new Workbook(os, "test", "1.0");
+                Worksheet ws = wb.newWorksheet(ExcelApplicationParser.DEFAULT_SHEET_NAME);
+                String[] head = {"Make", "Model", "Year", "Product", ValidatorTestFixture.ATTR_ENGINE};
+                for (int c = 0; c < head.length; c++) ws.value(0, c, head[c]);
+                Object[] engine = {0, 0, "-", "\u00A0", "   ", "5.3"};   // filas 2 a 7
+                for (int r = 0; r < engine.length; r++) {
+                    ws.value(r + 1, 0, "Ford");
+                    ws.value(r + 1, 1, "F-150");
+                    ws.value(r + 1, 2, String.valueOf(2000 + r));
+                    ws.value(r + 1, 3, ValidatorTestFixture.PRODUCT_NAME);
+                    if (engine[r] instanceof Integer) ws.value(r + 1, 4, (Integer) engine[r]);
+                    else ws.value(r + 1, 4, (String) engine[r]);
+                }
+                wb.finish();
+            }
+            // E2: celda de error de Excel; E3: fórmula (BUSCARV) cuyo resultado guardado es #N/A
+            replaceCell(tmp, "E2", "<c r=\"E2\" t=\"e\"><v>#N/A</v></c>");
+            replaceCell(tmp, "E3", "<c r=\"E3\" t=\"e\"><f>VLOOKUP(1,A1:A2,2,FALSE)</f><v>#N/A</v></c>");
+
+            com.validador.aces.models.Catalog catalog = ValidatorTestFixture.buildCatalog();
+            List<Application> apps = new ExcelApplicationParser().parse(
+                tmp, ExcelApplicationParser.DEFAULT_SHEET_NAME, catalog.getAllAttributeNames());
+            Assert.assertEquals(6, apps.size(), "Seis aplicaciones");
+            Assert.assertEquals("#N/A", apps.get(0).getAttributeValue(ValidatorTestFixture.ATTR_ENGINE),
+                "La celda de error se lee como su texto");
+            Assert.assertEquals("#N/A", apps.get(1).getAttributeValue(ValidatorTestFixture.ATTR_ENGINE),
+                "La fórmula se lee con su resultado guardado");
+
+            List<com.validador.aces.models.ComparisonResult> results =
+                new com.validador.aces.comparison.Comparator("t").compareAll(apps, catalog);
+            String[] expectedWarning = {
+                com.validador.aces.validation.AttributeValidator.EXCEL_ERROR_VALUE,
+                com.validador.aces.validation.AttributeValidator.EXCEL_ERROR_VALUE,
+                com.validador.aces.validation.AttributeValidator.SYMBOLS_ONLY_VALUE,
+                com.validador.aces.validation.AttributeValidator.INVISIBLE_SPACES_VALUE,
+                null, null};
+            for (int i = 0; i < results.size(); i++) {
+                com.validador.aces.models.ComparisonResult r = results.get(i);
+                String label = "Fila " + (i + 2);
+                if (expectedWarning[i] != null) {
+                    Assert.assertEquals(1, r.getWarningCount(), label + ": una advertencia");
+                    Assert.assertEquals(expectedWarning[i], r.getWarnings().get(0).getCode(), label + ": código");
+                    Assert.assertEquals(100.0, r.getCompliancePercentage(), 0.001, label + ": compliance sin cambios");
+                } else {
+                    Assert.assertEquals(0, r.getWarningCount(), label + ": sin advertencias de valor");
+                }
+            }
+            Assert.assertEquals(1, results.get(4).getInvalidAttributes(), "Fila 6: solo espacios ASCII es un faltante");
+            Assert.assertEquals(0, results.get(5).getInvalidAttributes(), "Fila 7: valor correcto");
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    /** Reemplaza el elemento de la celda {@code ref} de la primera hoja por {@code newCellXml}. */
+    private static void replaceCell(File xlsx, String ref, String newCellXml) throws Exception {
+        File out = new File(xlsx.getPath() + ".tmp");
+        boolean found = false;
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(xlsx);
+             java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new FileOutputStream(out))) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                java.util.zip.ZipEntry entry = entries.nextElement();
+                byte[] data;
+                try (java.io.InputStream in = zip.getInputStream(entry)) {
+                    data = in.readAllBytes();
+                }
+                if (entry.getName().equals("xl/worksheets/sheet1.xml")) {
+                    String xml = new String(data, java.nio.charset.StandardCharsets.UTF_8);
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("<c r=\"" + ref + "\"[^>]*>.*?</c>").matcher(xml);
+                    found = m.find();
+                    if (found) xml = xml.substring(0, m.start()) + newCellXml + xml.substring(m.end());
+                    data = xml.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                }
+                zos.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));
+                zos.write(data);
+                zos.closeEntry();
+            }
+        }
+        java.nio.file.Files.move(out.toPath(), xlsx.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        if (!found) throw new AssertionError("No se encontró la celda " + ref);
+    }
+
     // ── Utilidad: escribe un Excel ACES de prueba ─────────────────────────
 
     /**

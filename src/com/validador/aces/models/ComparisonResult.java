@@ -24,6 +24,8 @@ public class ComparisonResult implements Serializable {
     private List<ValidationError> warnings;
     private LocalDateTime comparisonDate;
     private String partNumber;
+    private String productName;
+    private String productLineName;
     private List<String> optionalAttributeNames = Collections.emptyList();
     private List<String> missingOptionalAttributes = Collections.emptyList();
 
@@ -245,6 +247,28 @@ public class ComparisonResult implements Serializable {
 
     public void setPartNumber(String partNumber) {
         this.partNumber = partNumber;
+    }
+
+    /** @return valor de la columna {@code Product} de la aplicación, tal como viene del ACES (puede ser null) */
+    public String getProductName() {
+        return productName;
+    }
+
+    public void setProductName(String productName) {
+        this.productName = productName;
+    }
+
+    /**
+     * @return nombre de la línea de producto del catálogo con la que se comparó la
+     *         aplicación (puede escribirse distinto que {@link #getProductName()}), o
+     *         null si la aplicación quedó sin clasificar
+     */
+    public String getProductLineName() {
+        return productLineName;
+    }
+
+    public void setProductLineName(String productLineName) {
+        this.productLineName = productLineName;
     }
 
     /** @return nombres de los atributos opcionales de la línea de producto (lista compartida, no modificable) */

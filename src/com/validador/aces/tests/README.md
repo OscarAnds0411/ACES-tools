@@ -1,6 +1,6 @@
 # Paquete: tests
 
-Pruebas del proyecto. **No usan JUnit**: hay un ejecutor propio (`TestRunner`) y unas aserciones mínimas (`Assert`). Línea base: **120 tests, todos pasan**.
+Pruebas del proyecto. **No usan JUnit**: hay un ejecutor propio (`TestRunner`) y unas aserciones mínimas (`Assert`). Línea base: **187 tests, todos pasan**.
 
 ## Cómo ejecutarlas
 
@@ -30,8 +30,15 @@ El proceso termina con código 0 si todo pasa y 1 si algo falla o si una suite n
 | `ComparatorEquivalenceTest` | `compare` ≡ `compareAll`; nombres de línea duplicados (gana la primera) | sintéticos |
 | `ValidationIdempotenceTest` | Validar dos veces da lo mismo | sintéticos |
 | `ProductLineSummaryTest`, `ReportCompletenessTest` | Resúmenes y completitud del reporte | sintéticos |
-| `ExcelReportGeneratorTest` | Reporte Excel, escritura atómica, `isSameFile` | sintéticos |
+| `ExcelReportGeneratorTest` | Reporte Excel (5 secciones, valores sospechosos), escritura atómica, `isSameFile` | sintéticos |
 | `EndToEndTest` | Flujo completo con archivos reales | reales* |
+| `AuditSessionTest` | Sesión de la GUI: qué se descarta al cambiar de catálogo o de ACES, una operación a la vez | en memoria |
+| `AppConfigTest` | Configuración: valores por defecto, guardar sin borrar otras claves, rutas con acentos | archivo temporal |
+| `CellTypeToleranceTest` | Catálogo con celdas numéricas y fórmulas; errores que dicen la fila | sintéticos |
+| `ResultGroupingTest` | Agrupación por la línea resuelta (grafías del mismo producto juntas) | en memoria |
+| `BatchSummaryTest` | Métricas del lote: las cuatro categorías suman el total; coinciden con el resumen del reporte | en memoria |
+| `ValueQualityTest` | Clasificación de valores sospechosos (errores de Excel, solo símbolos, espacios invisibles) | en memoria |
+| `ResultTableRowsTest` | Filas de la tabla de resultados: contenido, orden, tope y conteos | en memoria |
 
 \* **Datos reales**: `catalogoDb/Atributos ACES por línea de producto.xlsx` y `ACES/ACES Keep on Green 23.09.2026 - Copy.xlsx`. No están en git (`*.xlsx` está ignorado). Si faltan, esos tests se **omiten** (`Assert.assumeFileExists`) y se muestran como omitidos; no cuentan como fallo.
 
@@ -45,6 +52,6 @@ El proceso termina con código 0 si todo pasa y 1 si algo falla o si una suite n
 
 ## Qué no hay
 
-- Pruebas de la GUI (los paneles Swing no se prueban automáticamente).
+- Pruebas automáticas de los paneles Swing (sí de la lógica sin Swing de la GUI: `AuditSession`, `AppConfig`, `ResultTableRows`). Los paneles se verificaron con arneses temporales fuera del repo; ver `plans/aces-hardening-2/README.md`.
 - Pruebas de `DateFormatValidator`.
 - Integración continua.

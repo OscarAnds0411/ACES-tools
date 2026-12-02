@@ -132,7 +132,7 @@ public class ExcelCatalogParser extends CatalogParser {
 
             Catalog catalog = new Catalog(baseName(file), baseName(file));
             try (Stream<Row> rows = sheetOpt.get().openStream()) {
-                processRows(rows.iterator(), catalog);
+                processRows(rows.iterator(), catalog, target);
             }
             return catalog;
 
@@ -149,15 +149,33 @@ public class ExcelCatalogParser extends CatalogParser {
 
     // ── Procesado de filas ─────────────────────────────────────────────────
 
-    private void processRows(java.util.Iterator<Row> rows, Catalog catalog) {
-        if (!rows.hasNext()) return;
+    /**
+     * Lee el encabezado y las líneas de producto. Un error inesperado en una fila se
+     * convierte en {@link ParseException} que dice la fila (o, si la hoja deja de
+     * poder leerse, después de qué fila).
+     */
+    private void processRows(java.util.Iterator<Row> rows, Catalog catalog, String sheetName)
+            throws ParseException {
+        Row headerRow = ExcelRows.next(rows, sheetName, 0);
+        if (headerRow == null) return;
+        List<AttributeColumn> attributeColumns;
+        try {
+            attributeColumns = readAttributeHeaders(headerRow);
+        } catch (RuntimeException e) {
+            throw ExcelRows.rowError(sheetName, headerRow, e);
+        }
 
-        Row headerRow = rows.next();
-        List<AttributeColumn> attributeColumns = readAttributeHeaders(headerRow);
-
-        while (rows.hasNext()) {
-            ProductLine pl = buildProductLine(rows.next(), attributeColumns);
+        int lastRowRead = headerRow.getRowNum();
+        Row row;
+        while ((row = ExcelRows.next(rows, sheetName, lastRowRead)) != null) {
+            ProductLine pl;
+            try {
+                pl = buildProductLine(row, attributeColumns);
+            } catch (RuntimeException e) {
+                throw ExcelRows.rowError(sheetName, row, e);
+            }
             if (pl != null) catalog.addProductLine(pl);
+            lastRowRead = row.getRowNum();
         }
     }
 
@@ -181,7 +199,8 @@ public class ExcelCatalogParser extends CatalogParser {
         List<AttributeColumn> columns = new ArrayList<>();
         int cellCount = headerRow.getCellCount();
         for (int i = FIRST_ATTRIBUTE_COLUMN; i < cellCount; i++) {
-            String header = headerRow.getCellAsString(i).orElse(null);
+            // Cualquier tipo de celda (un encabezado numérico es un nombre de atributo)
+            String header = ExcelRows.text(headerRow, i);
             if (header == null || header.trim().isEmpty()) {
                 System.err.println("ExcelCatalogParser: encabezado vacío en columna " + i + ", se omite.");
                 addWarning("Encabezado vacío en la columna " + columnLetter(i)
@@ -206,7 +225,8 @@ public class ExcelCatalogParser extends CatalogParser {
         String productId = row.getCellText(0);
         if (productId == null || productId.trim().isEmpty()) return null;
 
-        String name = row.getCellAsString(1).orElse(null);
+        // Celdas de cualquier tipo: un nombre o una categoría numéricos se leen como texto
+        String name = ExcelRows.text(row, 1);
         if (name == null || name.trim().isEmpty()) {
             System.err.println("ExcelCatalogParser: fila con ID '" + productId + "' sin nombre, omitida.");
             addWarning("Fila con ID '" + productId.trim() + "' sin nombre; se omite.");
@@ -215,13 +235,20 @@ public class ExcelCatalogParser extends CatalogParser {
 
         ProductLine pl = new ProductLine(
             productId, name,
-            row.getCellAsString(2).orElse(null),
-            row.getCellAsString(3).orElse(null),
+            ExcelRows.text(row, 2),
+            ExcelRows.text(row, 3),
             null
         );
 
         for (AttributeColumn column : attributeColumns) {
-            String cellValue = row.getCellAsString(column.index).orElse("Not Required");
+            if (ExcelRows.isFormulaWithoutValue(row, column.index)) {
+                addWarning("Línea '" + name.trim() + "': la celda del atributo '" + column.name
+                    + "' tiene una fórmula sin valor calculado (se trata como Not Required).");
+                pl.addAttribute(new Attribute(column.name, column.name, AttributeRequirement.NOT_REQUIRED));
+                continue;
+            }
+            String cellValue = ExcelRows.text(row, column.index);
+            if (cellValue == null) cellValue = "Not Required";
             if (!AttributeRequirement.isRecognized(cellValue)) {
                 addWarning("Línea '" + name.trim() + "': valor '" + cellValue.trim()
                     + "' no reconocido en el atributo '" + column.name

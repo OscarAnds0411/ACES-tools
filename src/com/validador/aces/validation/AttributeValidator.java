@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.validador.aces.models.Application;
+import com.validador.aces.models.Attribute;
 import com.validador.aces.models.Catalog;
 import com.validador.aces.models.ErrorSeverity;
 import com.validador.aces.models.ProductLine;
@@ -21,6 +22,14 @@ import com.validador.aces.models.ValidationError;
  * {@link ValidationSchema#findMissingRequiredAttributes(Application)} y se
  * genera un {@link ErrorSeverity#ERROR} por cada atributo requerido
  * faltante.</p>
+ *
+ * <p>Además, cada atributo requerido presente cuyo valor es sospechoso según
+ * {@link ValueQuality} (error de Excel, solo símbolos o solo espacios
+ * invisibles) genera una {@link ErrorSeverity#WARNING} con
+ * {@link #EXCEL_ERROR_VALUE}, {@link #SYMBOLS_ONLY_VALUE} o
+ * {@link #INVISIBLE_SPACES_VALUE} y el valor en {@code invalidValue}. Esos
+ * valores cuentan como presentes: el compliance no cambia. Los atributos
+ * opcionales y no requeridos no se revisan.</p>
  */
 public class AttributeValidator extends Validator {
 
@@ -29,6 +38,37 @@ public class AttributeValidator extends Validator {
 
     /** Código de error cuando un atributo requerido no está presente en la aplicación. */
     public static final String MISSING_REQUIRED_ATTRIBUTE = "MISSING_REQUIRED_ATTRIBUTE";
+
+    /** Advertencia: un atributo requerido contiene un error de Excel (ej. {@code #N/A}). */
+    public static final String EXCEL_ERROR_VALUE = "EXCEL_ERROR_VALUE";
+
+    /** Advertencia: un atributo requerido contiene solo símbolos (ej. {@code -}). */
+    public static final String SYMBOLS_ONLY_VALUE = "SYMBOLS_ONLY_VALUE";
+
+    /** Advertencia: un atributo requerido contiene solo espacios invisibles (ej. U+00A0). */
+    public static final String INVISIBLE_SPACES_VALUE = "INVISIBLE_SPACES_VALUE";
+
+    /**
+     * Tipo de valor sospechoso de un código de advertencia.
+     *
+     * @return el tipo, o {@code null} si el código no es de valor sospechoso
+     */
+    public static ValueQuality qualityOf(String code) {
+        if (EXCEL_ERROR_VALUE.equals(code)) return ValueQuality.EXCEL_ERROR;
+        if (SYMBOLS_ONLY_VALUE.equals(code)) return ValueQuality.SYMBOLS_ONLY;
+        if (INVISIBLE_SPACES_VALUE.equals(code)) return ValueQuality.INVISIBLE_SPACES_ONLY;
+        return null;
+    }
+
+    /** @return el código de advertencia de un tipo de valor sospechoso, o {@code null} para {@link ValueQuality#OK} */
+    public static String warningCodeFor(ValueQuality quality) {
+        switch (quality) {
+            case EXCEL_ERROR:           return EXCEL_ERROR_VALUE;
+            case SYMBOLS_ONLY:          return SYMBOLS_ONLY_VALUE;
+            case INVISIBLE_SPACES_ONLY: return INVISIBLE_SPACES_VALUE;
+            default:                    return null;
+        }
+    }
 
     @Override
     public List<ValidationError> validate(Application application, Catalog catalog) {
@@ -93,6 +133,32 @@ public class AttributeValidator extends Validator {
             ));
         }
 
+        // Valores sospechosos en requeridos presentes: advertencia aparte, el compliance no cambia
+        for (Attribute attribute : schema.getRequiredAttributes()) {
+            Object value = application.getAttributeValue(attribute.getName());
+            if (!attribute.isSatisfiedBy(value)) continue;   // ya es un faltante
+            ValueQuality quality = ValueQuality.classify(value);
+            if (!quality.isSuspicious()) continue;
+            errors.add(new ValidationError(
+                ErrorSeverity.WARNING,
+                warningCodeFor(quality),
+                "El atributo requerido '" + attribute.getName() + "' contiene "
+                    + describe(quality, value) + "; se cuenta como presente",
+                attribute.getName(),
+                line.getName(),
+                value
+            ));
+        }
+
         return errors;
+    }
+
+    private static String describe(ValueQuality quality, Object value) {
+        String shown = ValueQuality.display(value);
+        switch (quality) {
+            case EXCEL_ERROR:  return "un error de Excel (" + shown + ")";
+            case SYMBOLS_ONLY: return "solo símbolos ('" + shown + "')";
+            default:           return "solo espacios invisibles (" + shown + ")";
+        }
     }
 }

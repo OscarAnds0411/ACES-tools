@@ -74,6 +74,15 @@ public class TestRunner {
         // Plan 004: equivalencia compare/compareAll y nombres de línea duplicados
         runSuite("[PLAN-004] ComparatorEquivalenceTest", ComparatorEquivalenceTest.class);
 
+        // Hardening 2 (plans/aces-hardening-2)
+        runSuite("[H2-002] AuditSessionTest", AuditSessionTest.class);
+        runSuite("[H2-004] AppConfigTest", AppConfigTest.class);
+        runSuite("[H2-005] CellTypeToleranceTest", CellTypeToleranceTest.class);
+        runSuite("[H2-006] ResultGroupingTest", ResultGroupingTest.class);
+        runSuite("[H2-007] BatchSummaryTest", BatchSummaryTest.class);
+        runSuite("[H2-008] ValueQualityTest", ValueQualityTest.class);
+        runSuite("[H2-009] ResultTableRowsTest", ResultTableRowsTest.class);
+
         // Resumen final
         System.out.println();
         System.out.println(sep);

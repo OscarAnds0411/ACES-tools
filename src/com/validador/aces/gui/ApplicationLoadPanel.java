@@ -29,7 +29,9 @@ import javax.swing.SwingWorker;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 import com.validador.aces.models.Application;
+import com.validador.aces.models.Catalog;
 import com.validador.aces.parsers.ExcelApplicationParser;
+import com.validador.aces.reporting.ExcelReportGenerator;
 
 /**
  * Panel de carga del archivo ACES a auditar.
@@ -46,6 +48,15 @@ public class ApplicationLoadPanel extends JPanel {
     private final MainWindow window;
     private File   selectedFile  = null;
     private String selectedSheet = null;
+    /** Ya se leyeron los nombres de hoja del archivo elegido. */
+    private boolean sheetsReady  = false;
+    /** Hoja del ACES cargado en la sesión (null si no hay ninguno). */
+    private String loadedSheet   = null;
+    /**
+     * true mientras el propio panel descarta el ACES para cargar la selección actual
+     * (otra hoja o el mismo archivo): en ese caso se conserva la selección.
+     */
+    private boolean discardingForReload = false;
 
     private final JTextField        pathField;
     private final JButton           btnBrowse;
@@ -90,6 +101,12 @@ public class ApplicationLoadPanel extends JPanel {
         setLayout(new BorderLayout());
         add(buildContent(), BorderLayout.CENTER);
         wireActions();
+
+        AuditSession session = window.getSession();
+        session.addStateListener(this::updateButtons);
+        // Al cambiar de catálogo (o de ACES) no debe quedar nada del ACES anterior en pantalla
+        session.addAcesDiscardedListener(this::onAcesDiscarded);
+        updateButtons();
     }
 
     // ── Layout ────────────────────────────────────────────────────────────
@@ -236,8 +253,80 @@ public class ApplicationLoadPanel extends JPanel {
         btnLoad.addActionListener(e -> loadApplications());
         sheetCombo.addActionListener(e -> {
             selectedSheet = (String) sheetCombo.getSelectedItem();
-            btnLoad.setEnabled(selectedSheet != null && !selectedSheet.isEmpty());
+            updateButtons();
         });
+    }
+
+    /**
+     * Activa los botones del panel: sin catálogo o durante una operación larga no
+     * se puede elegir ni cargar; "Cargar ACES" además necesita archivo y hoja.
+     */
+    private void updateButtons() {
+        boolean can = window.getSession().canLoadAces();
+        btnBrowse.setEnabled(can);
+        btnLoad.setEnabled(can && selectedFile != null && sheetsReady
+            && selectedSheet != null && !selectedSheet.isEmpty());
+    }
+
+    /**
+     * La sesión descartó el ACES (otro catálogo, o el usuario eligió cargar otro
+     * archivo): se quita la tarjeta del ACES anterior y el panel vuelve al estado
+     * inicial, sin archivo ni selector de hoja. Si el descarte lo pidió el propio
+     * panel para cargar la selección actual, la selección se conserva.
+     */
+    private void onAcesDiscarded() {
+        loadedSheet = null;
+        resultCard.setVisible(false);
+        if (!discardingForReload) {
+            selectedFile  = null;
+            selectedSheet = null;
+            sheetsReady   = false;
+            pathField.setText("");
+            sheetCombo.setModel(new DefaultComboBoxModel<>());
+            sheetSection.setVisible(false);
+        }
+        updateButtons();
+        revalidate();
+        repaint();
+    }
+
+    /**
+     * Con un ACES ya cargado, pregunta si se reemplaza por el elegido o se sigue
+     * con el actual. Por defecto, y si se cierra el diálogo, se sigue con el actual.
+     *
+     * @param chosen      archivo elegido
+     * @param chosenSheet hoja elegida, o {@code null} si todavía no se eligió
+     * @return {@code true} si el usuario elige cargar el elegido
+     */
+    private boolean confirmReplaceAces(File chosen, String chosenSheet) {
+        File current = window.getSession().getAcesFile();
+        boolean sameFile = ExcelReportGenerator.isSameFile(chosen, current);
+        String loadOption;
+        StringBuilder msg = new StringBuilder();
+        if (sameFile && chosenSheet != null && loadedSheet != null && !chosenSheet.equals(loadedSheet)) {
+            loadOption = "Cargar la otra hoja";
+            msg.append("Ya está cargada la hoja \"").append(loadedSheet).append("\" de este archivo:\n")
+               .append(chosen.getAbsolutePath())
+               .append("\n\n¿Desea cargar la hoja \"").append(chosenSheet)
+               .append("\" o seguir trabajando con la actual?");
+        } else if (sameFile) {
+            loadOption = "Volver a cargarlo";
+            msg.append("El archivo elegido es el ACES que ya está cargado:\n")
+               .append(chosen.getAbsolutePath())
+               .append("\n\n¿Desea volver a cargarlo o seguir trabajando con el actual?");
+        } else {
+            loadOption = "Cargar el archivo nuevo";
+            msg.append("Ya hay un archivo ACES cargado:\n")
+               .append(current != null ? current.getAbsolutePath() : "-")
+               .append("\n\nArchivo elegido:\n").append(chosen.getAbsolutePath())
+               .append("\n\n¿Desea cargar el archivo nuevo o seguir trabajando con el actual?");
+        }
+        msg.append("\n\nSi lo carga, se descartan las aplicaciones, los resultados y las estadísticas "
+            + "del ACES actual. El historial de auditorías se conserva.");
+        Object[] options = {loadOption, "Seguir con el actual"};
+        int choice = JOptionPane.showOptionDialog(window, msg.toString(), "Cambiar de archivo ACES",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[1]);
+        return choice == 0;
     }
 
     private void openFileChooser() {
@@ -247,17 +336,27 @@ public class ApplicationLoadPanel extends JPanel {
         chooser.setFileFilter(new FileNameExtensionFilter("Archivo Excel (.xlsx)", "xlsx"));
         chooser.setAcceptAllFileFilterUsed(false);
         if (chooser.showOpenDialog(window) != JFileChooser.APPROVE_OPTION) return;
+        File chosen = chooser.getSelectedFile();
+        lastDir = chosen.getParentFile();
 
-        selectedFile = chooser.getSelectedFile();
-        lastDir      = selectedFile.getParentFile();
+        // Con un ACES cargado, el usuario decide si lo reemplaza o sigue trabajando con él
+        AuditSession session = window.getSession();
+        if (session.hasAces()) {
+            if (!confirmReplaceAces(chosen, null)) return;   // seguir con el actual: nada cambia
+            session.discardAces();                          // no queda nada del anterior
+        }
+
+        selectedFile = chosen;
         pathField.setText(selectedFile.getAbsolutePath());
 
-        btnLoad.setEnabled(false);
+        sheetsReady   = false;
+        selectedSheet = null;
         resultCard.setVisible(false);
         sheetSection.setVisible(false);
         sheetStatus.setText("Leyendo hojas…");
         sheetStatus.setForeground(MainWindow.MID_GRAY);
         sheetCombo.setModel(new DefaultComboBoxModel<>());
+        updateButtons();
 
         loadSheetNames(selectedFile);
     }
@@ -280,7 +379,6 @@ public class ApplicationLoadPanel extends JPanel {
                         selectedSheet = sheets.get(0);
                         sheetSection.setVisible(false);
                         sheetStatus.setVisible(false);
-                        btnLoad.setEnabled(true);
                     } else {
                         // Múltiples hojas: mostrar combo para que el usuario elija
                         DefaultComboBoxModel<String> model = new DefaultComboBoxModel<>();
@@ -298,41 +396,70 @@ public class ApplicationLoadPanel extends JPanel {
                         sheetCombo.setSelectedIndex(selectedIndex);
                         sheetStatus.setVisible(false);
                         selectedSheet = (String) sheetCombo.getSelectedItem();
-                        btnLoad.setEnabled(selectedSheet != null);
                     }
+                    sheetsReady = true;
                 } catch (Exception ex) {
                     sheetStatus.setText("No se pudieron leer las hojas del archivo.");
                     sheetStatus.setForeground(MainWindow.C_ERROR);
-                    btnLoad.setEnabled(false);
+                    sheetsReady = false;
                 }
+                updateButtons();
                 revalidate(); repaint();
             }
         }.execute();
     }
 
     private void loadApplications() {
-        btnLoad.setEnabled(false);
-        btnBrowse.setEnabled(false);
-        window.setButtonsEnabled(false);
-        window.setStatus("Cargando ACES…  Detectando hoja de aplicaciones.");
-
+        final AuditSession session = window.getSession();
         final File   file  = selectedFile;
         final String sheet = selectedSheet;
+        if (file == null || sheet == null) return;
+
+        // El ACES se lee con las columnas del catálogo cargado: el catálogo va primero
+        final Catalog catalog = session.getCatalog();
+        if (catalog == null) {
+            JOptionPane.showMessageDialog(window,
+                "Cargue primero el catálogo de atributos: el archivo ACES se lee con las "
+                    + "columnas que el catálogo conoce.",
+                "Falta el catálogo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (session.isOperationInProgress()) return;
+        // Con un ACES cargado (se vuelve a pulsar "Cargar ACES", o se eligió otra hoja),
+        // el usuario decide si lo reemplaza; si sí, se descarta antes de leer el nuevo
+        if (session.hasAces()) {
+            if (!confirmReplaceAces(file, sheet)) return;
+            discardingForReload = true;
+            try {
+                session.discardAces();
+            } finally {
+                discardingForReload = false;
+            }
+        }
+        // Una sola operación larga a la vez (carga, auditoría o exportación)
+        if (!session.tryBeginOperation()) return;
+        window.setStatus("Cargando ACES…  Detectando hoja de aplicaciones.");
 
         // El parser se crea aquí para leer cuántas filas descartó al terminar la carga
         final ExcelApplicationParser parser = new ExcelApplicationParser();
         new SwingWorker<List<Application>, Void>() {
             @Override protected List<Application> doInBackground() throws Exception {
-                // Solo se leen las columnas que coinciden con los atributos del catálogo cargado
-                com.validador.aces.models.Catalog catalog = window.getLoadedCatalog();
-                java.util.Set<String> interest = catalog != null ? catalog.getAllAttributeNames() : null;
-                return parser.parse(file, sheet, interest);
+                // Solo se leen las columnas que coinciden con los atributos del catálogo
+                // tomado en el hilo de Swing al empezar la carga
+                return parser.parse(file, sheet, catalog.getAllAttributeNames());
             }
             @Override protected void done() {
                 try {
                     List<Application> apps = get();
-                    window.setLoadedAcesFile(file);
-                    window.setLoadedApplications(apps);
+                    if (session.getCatalog() != catalog) {
+                        // No debería pasar (el catálogo no cambia durante una operación),
+                        // pero un ACES leído con las columnas de otro catálogo no se usa
+                        window.setStatus("✘  El catálogo cambió durante la carga; vuelva a cargar el ACES.",
+                            MainWindow.C_ERROR);
+                        return;
+                    }
+                    session.setAces(apps, file);
+                    loadedSheet = sheet;
                     showSuccess(apps, sheet);
                     showSkippedRows(parser.getSkippedRowCount());
                     window.setStatus(
@@ -343,20 +470,19 @@ public class ApplicationLoadPanel extends JPanel {
                         MainWindow.C_OK);
                 } catch (ExecutionException ex) {
                     Throwable cause = ex.getCause();
+                    session.setAces(null, null);
+                    resultCard.setVisible(false);
                     JOptionPane.showMessageDialog(window,
                         "No se pudo cargar el archivo ACES:\n\n"
                             + (cause != null ? cause.getMessage() : ex.getMessage()),
                         "Error de carga", JOptionPane.ERROR_MESSAGE);
                     window.setStatus("✘  Error al cargar el archivo ACES.", MainWindow.C_ERROR);
-                    window.setLoadedApplications(null);
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(window, "Error inesperado:\n\n" + ex.getMessage(),
                         "Error", JOptionPane.ERROR_MESSAGE);
                     window.setStatus("✘  Error inesperado.", MainWindow.C_ERROR);
                 } finally {
-                    btnLoad.setEnabled(true);
-                    btnBrowse.setEnabled(true);
-                    window.setButtonsEnabled(true);
+                    session.endOperation();
                 }
             }
         }.execute();

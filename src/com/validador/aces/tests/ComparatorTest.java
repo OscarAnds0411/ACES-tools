@@ -131,6 +131,29 @@ public final class ComparatorTest {
             "Código del warning debe ser PRODUCT_LINE_NOT_FOUND");
     }
 
+    // ── Línea resuelta y Product en cada resultado (hardening 2, plan 006) ──
+
+    public static void testResult_keepsResolvedLineAndProduct_classified() throws Exception {
+        Catalog cat = ValidatorTestFixture.buildCatalog();
+        Application app = appWithAttrs("  test PRODUCT ", "EngineLiters", "5.3");
+        for (ComparisonResult r : new ComparisonResult[]{
+                CMP.compare(app, cat), CMP.compareAll(Arrays.asList(app), cat).get(0)}) {
+            Assert.assertEquals(ValidatorTestFixture.PRODUCT_NAME, r.getProductLineName(),
+                "Guarda el nombre de la línea del catálogo, no la grafía del ACES");
+            Assert.assertEquals("  test PRODUCT ", r.getProductName(), "Guarda el Product tal como viene del ACES");
+        }
+    }
+
+    public static void testResult_keepsProduct_unclassifiedHasNoLine() throws Exception {
+        Catalog cat = ValidatorTestFixture.buildCatalog();
+        Application app = ValidatorTestFixture.appUnknownProduct();
+        for (ComparisonResult r : new ComparisonResult[]{
+                CMP.compare(app, cat), CMP.compareAll(Arrays.asList(app), cat).get(0)}) {
+            Assert.assertNull(r.getProductLineName(), "Sin clasificar → sin línea resuelta");
+            Assert.assertEquals("Producto Inexistente XYZ", r.getProductName(), "Guarda el Product del ACES");
+        }
+    }
+
     // ── Test 8: compare con null app → IllegalArgumentException ───────────
 
     public static void testNullApplication_throwsException() {

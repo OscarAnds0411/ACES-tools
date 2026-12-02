@@ -40,7 +40,7 @@ java -cp "lib\*;$out" com.validador.aces.Launcher
 
 `ant jar` copia `THIRD-PARTY-LICENSES.md` y `licenses/` a `dist/`, así que ambos paquetes los incluyen (mantenerlos al día si cambia `lib/`). `package-*` requieren `jpackage` (JDK 14+). `installer.upgrade.uuid` en `build.xml` no debe cambiarse: identifica el producto para las actualizaciones del `.msi`.
 
-Línea base: **120 tests, todos pasan** (menos los omitidos si faltan los archivos reales). La consola de Windows puede mostrar `?` en lugar
+Línea base: **187 tests, todos pasan** (menos los omitidos si faltan los archivos reales). La consola de Windows puede mostrar `?` en lugar
 de acentos y símbolos; es solo la página de códigos, no un fallo.
 
 ## Tests
@@ -59,5 +59,6 @@ Flujo: parsers → `Comparator` → `ComplianceCalculator`/`ProductLineSummary` 
 - Texto de interfaz, mensajes y Javadoc en **español**.
 - Los `.xlsx` de entrada y datos de prueba no se versionan (`*.xlsx` está en `.gitignore`).
 - No editar ni versionar `bin/` ni `dist/` (generados). `docs/` está ignorado y `ant clean` lo borra: no guardar documentación allí.
-- Los planes de trabajo viven en `plans/` (ver `plans/aces-hardening/README.md`).
+- Los planes de trabajo viven en `plans/` (ver `plans/aces-hardening/README.md` y `plans/aces-hardening-2/README.md`).
+- Para probar la GUI o la configuración, ejecutar con `-Duser.home=<carpeta temporal>`: la app guarda la ruta del catálogo en `~/.validador_aces_config.properties` y la carga sola al abrir.
 - Documentación vigente: `README.md` (uso), `LOGICA_DEL_PROGRAMA.md` (lógica) y el `README.md` de cada paquete. Las notas históricas están en `archive/` y pueden estar desactualizadas.

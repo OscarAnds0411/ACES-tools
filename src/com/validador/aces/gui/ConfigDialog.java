@@ -11,11 +11,7 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.util.Properties;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -41,19 +37,11 @@ import javax.swing.SpinnerNumberModel;
  *   <li><b>Máximo de filas en la tabla de resultados</b> (1&nbsp;000 – 50&nbsp;000).</li>
  *   <li><b>Directorio de exportación por defecto</b>.</li>
  * </ul>
+ *
+ * <p>Lee y guarda con {@link AppConfig}, que comparte el archivo con la ruta del
+ * catálogo guardado: guardar aquí no la borra.</p>
  */
 public class ConfigDialog extends JDialog {
-
-    // ── Archivo de propiedades ─────────────────────────────────────────────
-    private static final File CONFIG_FILE = new File(
-            System.getProperty("user.home"), ".validador_aces_config.properties");
-
-    private static final String KEY_MAX_ROWS   = "maxTableRows";
-    private static final String KEY_EXPORT_DIR = "defaultExportDir";
-
-    // ── Valores por defecto ────────────────────────────────────────────────
-    private static final int     DEFAULT_MAX_ROWS   = 10_000;
-    private static final String  DEFAULT_EXPORT_DIR = System.getProperty("user.home");
 
     // ── Componentes de edición ─────────────────────────────────────────────
     private final JSpinner   spnMaxRows;
@@ -66,12 +54,13 @@ public class ConfigDialog extends JDialog {
         setUndecorated(false);
         setResizable(false);
 
-        Properties props = load();
+        // El mismo archivo guarda la ruta del catálogo: AppConfig no la borra al guardar
+        AppConfig config = AppConfig.forCurrentUser();
+        int    maxRows   = config.getMaxTableRows();
+        String exportDir = config.getDefaultExportDir();
 
-        int    maxRows   = parseInt(props.getProperty(KEY_MAX_ROWS),   DEFAULT_MAX_ROWS);
-        String exportDir = props.getProperty(KEY_EXPORT_DIR, DEFAULT_EXPORT_DIR);
-
-        spnMaxRows   = new JSpinner(new SpinnerNumberModel(maxRows, 1_000, 50_000, 1_000));
+        spnMaxRows   = new JSpinner(new SpinnerNumberModel(maxRows,
+                AppConfig.MIN_MAX_ROWS, AppConfig.MAX_MAX_ROWS, 1_000));
         txfExportDir = new Ui.TextField();
         txfExportDir.setText(exportDir);
         txfExportDir.setColumns(32);
@@ -90,12 +79,12 @@ public class ConfigDialog extends JDialog {
 
     /** @return máximo de filas para la tabla de resultados de auditoría. */
     public static int getMaxTableRows() {
-        return parseInt(load().getProperty(KEY_MAX_ROWS), DEFAULT_MAX_ROWS);
+        return AppConfig.forCurrentUser().getMaxTableRows();
     }
 
     /** @return directorio de exportación por defecto. */
     public static String getDefaultExportDir() {
-        return load().getProperty(KEY_EXPORT_DIR, DEFAULT_EXPORT_DIR);
+        return AppConfig.forCurrentUser().getDefaultExportDir();
     }
 
     // ── Construcción de la UI ─────────────────────────────────────────────
@@ -202,11 +191,10 @@ public class ConfigDialog extends JDialog {
     // ── Persistencia ──────────────────────────────────────────────────────
 
     private boolean save() {
-        Properties props = new Properties();
-        props.setProperty(KEY_MAX_ROWS,   String.valueOf(spnMaxRows.getValue()));
-        props.setProperty(KEY_EXPORT_DIR, txfExportDir.getText().trim());
-        try (FileOutputStream out = new FileOutputStream(CONFIG_FILE)) {
-            props.store(out, "Validador de Atributos ACES — configuracion");
+        try {
+            // Solo cambia estas dos claves: la ruta del catálogo guardado se conserva
+            AppConfig.forCurrentUser().saveGeneral(
+                ((Number) spnMaxRows.getValue()).intValue(), txfExportDir.getText().trim());
             return true;
         } catch (IOException ex) {
             JOptionPane.showMessageDialog(this,
@@ -214,21 +202,6 @@ public class ConfigDialog extends JDialog {
                 "Error", JOptionPane.ERROR_MESSAGE);
             return false;
         }
-    }
-
-    private static Properties load() {
-        Properties props = new Properties();
-        if (CONFIG_FILE.exists()) {
-            try (FileInputStream in = new FileInputStream(CONFIG_FILE)) {
-                props.load(in);
-            } catch (IOException ignored) {}
-        }
-        return props;
-    }
-
-    private static int parseInt(String v, int def) {
-        if (v == null) return def;
-        try { return Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return def; }
     }
 
     // ── Fábrica de componentes ────────────────────────────────────────────

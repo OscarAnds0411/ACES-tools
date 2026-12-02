@@ -3,6 +3,8 @@
 Documento para **retomar el trabajo en otra sesión** sin el contexto de esta. Contiene el estado de partida, lo que quedó pendiente del esfuerzo anterior, y cinco mejoras planificadas (con evidencia en el código, decisiones abiertas con recomendación, pasos y verificación).
 
 > Creado el 2026-10-09 sobre el commit `da151fc` (rama `fix/UI-UX`, árbol limpio). Líneas de código citadas verificadas ese día; si el código cambió, vuelve a comprobarlas.
+>
+> **Actualización 2026-12-01**: `plans/aces-hardening-2` corrigió seis fallas de una revisión posterior (catálogo recordado y primero, confirmación al cambiar de ACES, una operación a la vez, valores sospechosos, agrupación por la línea resuelta, métricas comunes) y resolvió P2 y P3. Cambió `MainWindow`, los paneles de carga, `ValidationPanel`, los parsers, `Comparator`, `ComparisonResult` y `ExcelReportGenerator`: las líneas citadas en §3 ya no coinciden.
 
 ## Cómo retomar
 
@@ -26,7 +28,7 @@ El esfuerzo anterior (9 planes, ya cerrados) está en `plans/aces-hardening/READ
 ```powershell
 $out="$env:TEMP\aces-out"; New-Item -ItemType Directory -Force $out | Out-Null
 javac --release 11 -encoding UTF-8 -cp "lib/*" -d $out (Get-ChildItem -Recurse src -Filter *.java).FullName
-java "-Dfile.encoding=UTF-8" -cp "lib\*;$out" com.validador.aces.tests.TestRunner    # 120 tests, todos pasan
+java "-Dfile.encoding=UTF-8" -cp "lib\*;$out" com.validador.aces.tests.TestRunner    # 187 tests (2026-12-01), todos pasan
 ```
 `ant test` (Ant 1.10.18 en `C:\opt\ant`, `ANT_HOME` ya configurado) hace lo mismo y **falla el build** si algo falla.
 
@@ -52,8 +54,8 @@ java "-Dfile.encoding=UTF-8" -cp "lib\*;$out" com.validador.aces.tests.TestRunne
 | # | Pendiente | Qué hacer |
 |---|---|---|
 | P1 | **Prueba manual de la GUI** (nunca se hicieron clics reales) | Con `catalogo_smoke.xlsx` y `aces_smoke.xlsx` (se regeneran con un programa de 40 líneas con fastexcel; los usados estaban en `%TEMP%\aces-smoke\`): ver avisos al cargar el catálogo (columna F vacía, valor `Req`), "2 filas omitidas" al cargar el ACES, exportar: (a) elegir el ACES cargado → rechaza; (b) elegir un reporte existente → confirma, Cancelar lo deja intacto; (c) nombre nuevo → exporta; cambiar de ACES → Resultados y Estadísticas vuelven a vacío; abrir Configuración y bajar el máximo de filas |
-| P2 | **Licencia de `fastexcel` y `fastexcel-reader` sin verificar** (los JAR no la declaran) | Confirmar en `github.com/dhatim/fastexcel` y actualizar `lib/README.md`; imprescindible si se redistribuye |
-| P3 | **Contrastar con un ACES que sí tenga faltantes** | Ejecutar la app (o un programa de comparación HEAD vs nuevo, como en el plan 004) contra `ACES Radec…` y revisar a mano 3–5 aplicaciones con faltantes contra el Excel |
+| P2 | ~~Licencia de `fastexcel` y `fastexcel-reader` sin verificar~~ **Resuelto**: Apache-2.0, verificada el 2026-11-26 (`lib/README.md`, `THIRD-PARTY-LICENSES.md`); el `README.md` se corrigió en `plans/aces-hardening-2` | — |
+| P3 | ~~Contrastar con un ACES que sí tenga faltantes~~ **Resuelto** (2026-12-01, `plans/aces-hardening-2`, memo `memo-perfil-datos.md`): Radec se leyó sin errores (hojas `ACES`, `Errores`, `Manijauto`); sus 95 + 68 faltantes son todos `TransmissionControlType` de `Manual Transmission Shift Knob` y se confirmaron contra las celdas del Excel (columna P vacía, Required en el catálogo) | — |
 | P4 | Documentación vigente incompleta | `tasks.md` tiene TASK-048/049/050 sin hacer (API, guía de usuario, guía de configuración); `.kiro/specs/validador-atributos-aces/design.md` aún menciona clases eliminadas |
 
 ---
@@ -165,13 +167,13 @@ Orden sugerido: **M1a → M2 → M1b (spike) → M4 → M3**. M3 cambia la semá
 
 | # | Tema | Evidencia / nota |
 |---|---|---|
-| 1 | **Formato de celdas numéricas** (ceros a la izquierda en números de parte, notación científica, `Year` como `2020.0`) | `ExcelApplicationParser.cell(...)` usa `row.getCellText(...)`. Pista de la auditoría **sin comprobar**: probar con un libro que tenga `PartNumber` y `Year` numéricos |
+| 1 | **Formato de celdas numéricas** (ceros a la izquierda en números de parte, notación científica, `Year` como `2020.0`) | `ExcelApplicationParser.cell(...)` usa `row.getCellText(...)`. Pista de la auditoría **sin comprobar**: probar con un libro que tenga `PartNumber` y `Year` numéricos. Dato (2026-12-01): en Radec, `Model` y `Year` vienen como celdas numéricas en miles de filas (ver `plans/aces-hardening-2/memo-perfil-datos.md`) |
 | 2 | **Fila de encabezado distinta de la 1** y detección de hoja que traga toda excepción | `processRows` toma solo la primera fila; `autoDetectApplicationSheet` tiene un `catch (Exception)` vacío |
 | 3 | **Normalización** de acentos y espacios internos; `toLowerCase()` sin `Locale.ROOT` | `Catalog.findProductByName`, `Comparator.normalizeKey`, `ExcelApplicationParser` |
 | 4 | **Avisar de nombres de línea duplicados en el catálogo** | Hoy gana la primera en silencio (plan 004); un aviso en `CatalogLoadPanel` usando `getWarnings()` es barato |
 | 5 | **Exportación CSV del historial** | `gui/AuditPanel.java:~177-198`: `FileWriter` sin charset, separador `;` con `replace(";", ",")`, sin comillas ni confirmación de sobrescritura, y cambia la extensión de `.xlsx` a `.csv` sin avisar |
 | 6 | **Cancelar cargas largas y carrera entre dos selecciones de archivo** | Workers de hojas en `CatalogLoadPanel`/`ApplicationLoadPanel` no se cancelan; sin botón cancelar |
-| 7 | **`AuditSession`**: sacar el estado compartido de `MainWindow` a una clase Swing-free | Hace testables la invalidación de resultados y la carga (hoy solo se prueban con un arnés temporal) |
+| 7 | **`AuditSession`**: sacar el estado compartido de `MainWindow` a una clase Swing-free | **Hecho en parte** (`plans/aces-hardening-2`, plan 002): `gui/AuditSession` guarda catálogo, ACES, resultados y la operación en curso, con pruebas (`AuditSessionTest`); los paneles siguen probándose con arneses temporales |
 | 8 | **Integración continua** (GitHub Actions: `ant test`) | Los tests con datos reales se omiten sin ellos, así que ya corre en un clon; falta el workflow y quitar la advertencia `includeantruntime` (`build.xml:40`) |
 | 9 | **Adoptar `FileDialogHelper`** en los demás paneles | 4 sitios crean su propio `JFileChooser` y olvidan el directorio recordado |
 | 10 | **Encabezados duplicados en el catálogo** | `ProductLine.addAttribute` no deduplica; baja confianza, depende de los datos |

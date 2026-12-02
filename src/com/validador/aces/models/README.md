@@ -130,6 +130,8 @@ Agrupa los resultados de una comparación entre aplicación y catálogo.
 **Propiedades**:
 - `applicationName` (String) - Nombre de aplicación, obligatorio
 - `catalogName` (String) - Nombre de catálogo, obligatorio
+- `productName` (String) - `Product` de la aplicación tal como viene del ACES
+- `productLineName` (String) - Línea del catálogo con la que se comparó (null si quedó sin clasificar); la usa `ResultGrouping`
 - `totalAttributes` (int) - Total de atributos
 - `validAttributes` (int) - Atributos válidos
 - `invalidAttributes` (int) - Atributos inválidos

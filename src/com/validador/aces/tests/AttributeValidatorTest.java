@@ -96,6 +96,73 @@ public final class AttributeValidatorTest {
             "Catalog null debe lanzar IllegalArgumentException");
     }
 
+    // ── Valores sospechosos en atributos requeridos (hardening 2, plan 008) ──
+
+    private static void assertSuspiciousRequired(String value, String expectedCode, String expectedShown) {
+        Catalog cat = ValidatorTestFixture.buildCatalog();
+        com.validador.aces.models.Application app = ValidatorTestFixture.appWithEngineValue(value);
+        List<ValidationError> found = new AttributeValidator().validate(app, cat);
+        Assert.assertEquals(0, (int) ValidatorTestFixture.countBySeverity(found, ErrorSeverity.ERROR),
+            "Un valor sospechoso cuenta como presente: sin errores");
+        Assert.assertEquals(1, found.size(), "Una advertencia por el valor sospechoso: " + found);
+        ValidationError w = found.get(0);
+        Assert.assertEquals(ErrorSeverity.WARNING, w.getSeverity(), "Es una advertencia");
+        Assert.assertEquals(expectedCode, w.getCode(), "Código de la advertencia");
+        Assert.assertEquals(ValidatorTestFixture.ATTR_ENGINE, w.getAttributeName(), "Atributo");
+        Assert.assertEquals(ValidatorTestFixture.PRODUCT_NAME, w.getProductLine(), "Línea");
+        Assert.assertEquals(value, w.getInvalidValue(), "Lleva el valor de la celda");
+        Assert.assertTrue(w.getMessage().contains(expectedShown) && w.getMessage().contains("se cuenta como presente"),
+            "El mensaje muestra el valor y que no cambia el compliance: " + w.getMessage());
+
+        com.validador.aces.models.ComparisonResult r = new com.validador.aces.comparison.Comparator("t").compare(app, cat);
+        Assert.assertEquals(100.0, r.getCompliancePercentage(), 0.001, "El compliance no cambia: 100 %");
+        Assert.assertEquals(0, r.getInvalidAttributes(), "Sin inválidos");
+    }
+
+    public static void testExcelErrorInRequired_warningOnly() {
+        assertSuspiciousRequired("#N/A", AttributeValidator.EXCEL_ERROR_VALUE, "#N/A");
+    }
+
+    public static void testSymbolsOnlyInRequired_warningOnly() {
+        assertSuspiciousRequired("-", AttributeValidator.SYMBOLS_ONLY_VALUE, "-");
+    }
+
+    public static void testInvisibleSpacesInRequired_warningOnly() {
+        assertSuspiciousRequired("\u00A0", AttributeValidator.INVISIBLE_SPACES_VALUE, "U+00A0");
+    }
+
+    public static void testSuspiciousInOptionalOrNotRequired_noWarning() {
+        Catalog cat = ValidatorTestFixture.buildCatalog();
+        for (String value : new String[]{"#N/A", "-", "\u00A0"}) {
+            com.validador.aces.models.Application app = ValidatorTestFixture.appWithVehicleValue(value);
+            app.setAttributeValue(ValidatorTestFixture.ATTR_REGION, value);
+            List<ValidationError> found = new AttributeValidator().validate(app, cat);
+            Assert.assertEquals(0, found.size(),
+                "Optional y Not Required no se revisan (valor " + value.codePointAt(0) + "): " + found);
+        }
+    }
+
+    public static void testAsciiSpacesOnlyInRequired_isStillMissing() {
+        Catalog cat = ValidatorTestFixture.buildCatalog();
+        List<ValidationError> found = new AttributeValidator().validate(
+            ValidatorTestFixture.appWithEngineValue("   "), cat);
+        Assert.assertEquals(1, found.size(), "Solo un hallazgo: el faltante");
+        Assert.assertEquals(AttributeValidator.MISSING_REQUIRED_ATTRIBUTE, found.get(0).getCode(),
+            "Solo espacios ASCII sigue siendo un faltante (ERROR), no un valor sospechoso");
+    }
+
+    public static void testSuspiciousCodes_mapToQuality() {
+        Assert.assertEquals(com.validador.aces.validation.ValueQuality.EXCEL_ERROR,
+            AttributeValidator.qualityOf(AttributeValidator.EXCEL_ERROR_VALUE), "EXCEL_ERROR_VALUE");
+        Assert.assertEquals(com.validador.aces.validation.ValueQuality.SYMBOLS_ONLY,
+            AttributeValidator.qualityOf(AttributeValidator.SYMBOLS_ONLY_VALUE), "SYMBOLS_ONLY_VALUE");
+        Assert.assertEquals(com.validador.aces.validation.ValueQuality.INVISIBLE_SPACES_ONLY,
+            AttributeValidator.qualityOf(AttributeValidator.INVISIBLE_SPACES_VALUE), "INVISIBLE_SPACES_VALUE");
+        Assert.assertNull(AttributeValidator.qualityOf(AttributeValidator.PRODUCT_LINE_NOT_FOUND),
+            "Otros códigos no son de valor sospechoso");
+        Assert.assertNull(AttributeValidator.qualityOf(null), "null");
+    }
+
     // ── Test 8: todos los required presentes → compliance 100 % ──────────
 
     public static void testAllRequiredPresent_zeroMissingRequired() throws Exception {

@@ -49,20 +49,26 @@ Hay dos formas de empaquetar. Las dos incluyen Java, así que el usuario final n
 - **Zip portable** (`ant package-portable`): se comprime `installer/validador-aces-portable.zip`. El usuario lo descomprime y abre `Validador ACES.exe`. No crea acceso directo ni entrada en el menú Inicio.
 - **Instalador `.msi`** (`ant package-installer`): crea acceso en el menú Inicio y en el escritorio, y permite elegir la carpeta de instalación. Requiere WiX 3.x en la máquina donde se construye.
 
-Antes de repartir, revisa el pendiente de licencia de `fastexcel` en [`lib/README.md`](lib/README.md). Un ejecutable sin firma puede mostrar la advertencia de SmartScreen de Windows. El `installer.upgrade.uuid` de `build.xml` no debe cambiarse nunca: es lo que permite que una versión nueva reemplace a la anterior.
+Las licencias de las librerías incluidas (Apache-2.0, salvo `stax2-api`, BSD de 2 cláusulas) están en [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md), que viaja en ambos paquetes; el detalle de cómo se verificó cada una, en [`lib/README.md`](lib/README.md). Un ejecutable sin firma puede mostrar la advertencia de SmartScreen de Windows. El `installer.upgrade.uuid` de `build.xml` no debe cambiarse nunca: es lo que permite que una versión nueva reemplace a la anterior.
 
 ## Uso
 
-1. **Cargar catálogo**: botón *Cargar catálogo*, elegir el `.xlsx` y la hoja (por defecto `Product Line ACES Attributes`). **Debe cargarse antes que el ACES.**
-2. **Cargar ACES**: botón *Cargar ACES*, elegir el `.xlsx` y la hoja (se autodetecta la que tenga `Make`, `Model`, `Year` y `Product`). La pantalla informa cuántas filas se omitieron por no tener `Make`.
-3. **Ejecutar auditoría**: se habilita cuando ambos archivos están cargados. Muestra métricas y la tabla de atributos faltantes; *Estadísticas* resume por línea de producto y *Historial* lista las auditorías de la sesión.
-4. **Exportar reporte**: genera un `.xlsx` con resumen, faltantes, estadísticas por línea y faltantes por número de parte. No permite sobrescribir el ACES original y pide confirmación si el archivo ya existe.
+1. **Cargar catálogo** (una vez): botón *Cargar catálogo*, elegir el `.xlsx` y la hoja (por defecto `Product Line ACES Attributes`). La aplicación guarda su ruta: al abrirse de nuevo lo carga sola y va directo a la pantalla del ACES. Si el archivo ya no está en esa ruta, avisa y pide cargarlo otra vez. *Cargar ACES* está desactivado hasta que haya catálogo.
+2. **Cargar ACES**: botón *Cargar ACES*, elegir el `.xlsx` y la hoja (se propone `Applications` si existe). La pantalla informa cuántas filas se omitieron por no tener `Make`. Si ya hay un ACES cargado, pregunta si cargar el nuevo (se descartan las aplicaciones, los resultados y las estadísticas del anterior; el Historial se conserva) o seguir con el actual.
+3. **Ejecutar auditoría**: se habilita cuando ambos archivos están cargados. Muestra seis tarjetas (total, 100 %, con faltantes, sin clasificar, sin requeridos y compliance promedio; las cuatro categorías suman el total) y una tabla con los atributos faltantes, los valores sospechosos y las aplicaciones sin clasificar. *Estadísticas* resume por línea de producto (con el nombre del catálogo, aunque el ACES escriba el producto de otra forma) y *Historial* lista las auditorías de la sesión.
+4. **Exportar reporte**: genera un `.xlsx` con resumen, faltantes, valores sospechosos, estadísticas por línea y faltantes por número de parte. No permite sobrescribir el ACES original y pide confirmación si el archivo ya existe.
+5. **Siguiente ACES**: *Nueva auditoría* vuelve a la pantalla del ACES; el catálogo se conserva.
 
-Si cambias el catálogo o el ACES, los resultados anteriores se descartan.
+**Valores sospechosos**: en un atributo *Required*, un error de Excel (`#N/A`, `#REF!`…, también el de un BUSCARV), una celda con solo símbolos (`-`, `*`) o con solo espacios invisibles cuenta como presente (el compliance no cambia) y se marca aparte para revisarla.
+
+Cambiar de catálogo con un ACES cargado pide confirmación y descarta ese ACES y sus resultados, porque el ACES se lee con las columnas del catálogo. Mientras corre una carga, una auditoría o una exportación no se puede empezar otra.
 
 ## Configuración
 
-Solo hay una: el diálogo de Configuración (botón ⚙ de la ventana), que guarda `~/.validador_aces_config.properties` con el máximo de filas de la tabla de resultados (por defecto 10 000) y el directorio de exportación por defecto. Cada computadora tiene la suya.
+Un archivo por usuario, `~/.validador_aces_config.properties`:
+
+- Desde el diálogo de Configuración (botón ⚙ de la ventana): el máximo de filas de la tabla de resultados (1 000–50 000, por defecto 10 000) y el directorio de exportación por defecto.
+- Automáticamente: la ruta y la hoja del último catálogo cargado (`catalogPath`, `catalogSheet`), para volver a cargarlo al abrir. Guardar la Configuración no la borra.
 
 ## Estructura
 
@@ -89,9 +95,10 @@ Cada paquete tiene su propio `README.md`.
 - [`CLAUDE.md`](CLAUDE.md): comandos verificados y convenciones.
 - [`tasks.md`](tasks.md): plan de implementación original (con una sección de estado real al inicio).
 - [`plans/aces-hardening/`](plans/aces-hardening/README.md): plan de mejoras derivado de una auditoría del código.
+- [`plans/aces-hardening-2/`](plans/aces-hardening-2/README.md): segunda ronda de correcciones (catálogo recordado, cambio de ACES, valores sospechosos, métricas comunes), con el perfil de los datos reales.
 - [`plans/mejoras-producto/`](plans/mejoras-producto/README.md): mejoras de producto planificadas.
 - [`archive/`](archive/README.md): notas históricas de planificación y puesta en marcha (pueden estar desactualizadas), incluido el análisis de los archivos de entrada.
 
 ## Licencia
 
-Interno - ACES Team. La licencia de `fastexcel` y `fastexcel-reader` aún no está verificada; ver [`lib/README.md`](lib/README.md).
+Interno - ACES Team. Las librerías incluidas tienen licencias Apache-2.0 y BSD de 2 cláusulas; ver [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) y [`lib/README.md`](lib/README.md).

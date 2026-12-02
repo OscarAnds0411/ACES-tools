@@ -90,15 +90,82 @@ public final class ExcelReportGeneratorTest {
             "Reporte individual debe tener 2 secciones: Resumen y Atributos Faltantes");
     }
 
-    // ── Test 4: reporte batch tiene exactamente 3 secciones ───────────────
+    // ── Test 4: reporte batch tiene exactamente 5 secciones ───────────────
 
-    public static void testGenerateBatch_hasThreSections() throws Exception {
+    public static void testGenerateBatch_hasFiveSections() throws Exception {
         ExcelReportGenerator gen = new ExcelReportGenerator();
         Map<String, List<ComparisonResult>> byLine = new LinkedHashMap<>();
         byLine.put("TestProduct", Collections.singletonList(resultWithError()));
         Report report = gen.generateBatchReport(byLine);
-        Assert.assertEquals(4, report.getSections().size(),
-            "Reporte batch debe tener 4 secciones: Resumen, Faltantes, Estadísticas, Números de parte");
+        Assert.assertEquals(5, report.getSections().size(),
+            "Reporte batch debe tener 5 secciones: Resumen, Faltantes, Valores sospechosos, "
+                + "Estadísticas, Números de parte");
+        Assert.assertEquals(ExcelReportGenerator.SUSPICIOUS_VALUES_SECTION, report.getSections().get(2).getTitle(),
+            "La sección de valores sospechosos va justo después de la de faltantes");
+    }
+
+    // ── Valores sospechosos (hardening 2, plan 009) ───────────────────────
+
+    private static ComparisonResult resultWithSuspicious() {
+        ComparisonResult r = new ComparisonResult("Ford F-150 2020", "TestCatalog");
+        r.setTotalAttributes(2);
+        r.setValidAttributes(2);
+        r.addErrors(Arrays.asList(
+            new ValidationError(ErrorSeverity.WARNING, AttributeValidator.EXCEL_ERROR_VALUE,
+                "El atributo requerido 'EngineLiters' contiene un error de Excel (#N/A); se cuenta como presente",
+                "EngineLiters", "TestProduct", "#N/A"),
+            new ValidationError(ErrorSeverity.WARNING, AttributeValidator.INVISIBLE_SPACES_VALUE,
+                "El atributo requerido 'VehicleType' contiene solo espacios invisibles (U+00A0); se cuenta como presente",
+                "VehicleType", "TestProduct", "\u00A0")));
+        return r;
+    }
+
+    public static void testBatchReport_suspiciousSection_rows() throws Exception {
+        Map<String, List<ComparisonResult>> byLine = new LinkedHashMap<>();
+        byLine.put("TestProduct", Arrays.asList(resultWithSuspicious(), resultNoErrors()));
+        ReportSection section = new ExcelReportGenerator().generateBatchReport(byLine)
+            .findSectionByTitle(ExcelReportGenerator.SUSPICIOUS_VALUES_SECTION);
+        Assert.assertNotNull(section, "Existe la sección de valores sospechosos");
+        Assert.assertEquals(Arrays.asList("Aplicacion", "Linea de Producto", "Atributo", "Tipo", "Valor"),
+            section.getHeaders(), "Columnas de la sección");
+        Assert.assertEquals(2, section.getRowCount(), "Una fila por celda sospechosa");
+        Assert.assertEquals(Arrays.asList("Ford F-150 2020", "TestProduct", "EngineLiters", "Error de Excel", "#N/A"),
+            section.getRows().get(0), "Fila del error de Excel");
+        Assert.assertEquals(Arrays.asList("Ford F-150 2020", "TestProduct", "VehicleType", "Solo espacios invisibles",
+            "U+00A0"), section.getRows().get(1), "Fila del espacio invisible (por su código)");
+    }
+
+    public static void testBatchReport_noSuspicious_oneMessageRow() throws Exception {
+        Map<String, List<ComparisonResult>> byLine = new LinkedHashMap<>();
+        byLine.put("TestProduct", Collections.singletonList(resultWithError()));
+        ReportSection section = new ExcelReportGenerator().generateBatchReport(byLine)
+            .findSectionByTitle(ExcelReportGenerator.SUSPICIOUS_VALUES_SECTION);
+        Assert.assertEquals(1, section.getRowCount(), "Sin valores sospechosos: una fila de aviso");
+        Assert.assertEquals("Sin valores sospechosos en atributos requeridos", section.getRows().get(0).get(4),
+            "El aviso va en la última columna, como en la sección de faltantes");
+    }
+
+    public static void testBatchReport_suspiciousSection_writtenToExcel() throws Exception {
+        Map<String, List<ComparisonResult>> byLine = new LinkedHashMap<>();
+        byLine.put("TestProduct", Collections.singletonList(resultWithSuspicious()));
+        File tmp = File.createTempFile("report_suspicious_", ".xlsx");
+        try {
+            new ExcelReportGenerator().generateAndWriteBatch(byLine, tmp);
+            boolean title = false, row = false;
+            try (ReadableWorkbook wb = new ReadableWorkbook(tmp);
+                 java.util.stream.Stream<org.dhatim.fastexcel.reader.Row> rows =
+                     wb.findSheet(ExcelReportGenerator.REPORT_SHEET_NAME).get().openStream()) {
+                for (org.dhatim.fastexcel.reader.Row r : (Iterable<org.dhatim.fastexcel.reader.Row>) rows::iterator) {
+                    if (ExcelReportGenerator.SUSPICIOUS_VALUES_SECTION.equals(r.getCellText(0))) title = true;
+                    if ("EngineLiters".equals(r.getCellText(2)) && "Error de Excel".equals(r.getCellText(3))
+                            && "#N/A".equals(r.getCellText(4))) row = true;
+                }
+            }
+            Assert.assertTrue(title, "El .xlsx tiene el título de la sección de valores sospechosos");
+            Assert.assertTrue(row, "El .xlsx tiene la fila del #N/A");
+        } finally {
+            tmp.delete();
+        }
     }
 
     // ── Test 5: writeReportToFile crea un Excel válido y legible ──────────

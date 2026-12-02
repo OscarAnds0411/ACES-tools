@@ -1,8 +1,6 @@
 package com.validador.aces.tests;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -10,6 +8,7 @@ import org.dhatim.fastexcel.reader.ReadableWorkbook;
 import org.dhatim.fastexcel.reader.Sheet;
 
 import com.validador.aces.comparison.Comparator;
+import com.validador.aces.comparison.ResultGrouping;
 import com.validador.aces.models.Application;
 import com.validador.aces.models.Catalog;
 import com.validador.aces.models.ComparisonResult;
@@ -77,13 +76,8 @@ public final class EndToEndTest {
 
         List<ComparisonResult> results = new Comparator("test-e2e").compareAll(sample, catalog);
 
-        // Agrupar por producto
-        Map<String, List<ComparisonResult>> byLine = new LinkedHashMap<>();
-        for (int i = 0; i < results.size(); i++) {
-            String key = sample.get(i).getProductName();
-            if (key == null) key = "(sin producto)";
-            byLine.computeIfAbsent(key, k -> new ArrayList<>()).add(results.get(i));
-        }
+        // Agrupar por la línea resuelta (la misma agrupación que la GUI)
+        Map<String, List<ComparisonResult>> byLine = ResultGrouping.byProductLine(results);
 
         File reportFile = File.createTempFile("e2e_report_", ".xlsx");
         reportFile.deleteOnExit();
@@ -119,12 +113,7 @@ public final class EndToEndTest {
             List<Application> apps = new ExcelApplicationParser()
                 .parse(ACES_PATH).subList(0, 5);
             List<ComparisonResult> results = new Comparator().compareAll(apps, catalog);
-            Map<String, List<ComparisonResult>> byLine = new LinkedHashMap<>();
-            for (int i = 0; i < results.size(); i++) {
-                String k = apps.get(i).getProductName();
-                if (k == null) k = "(?)";
-                byLine.computeIfAbsent(k, x -> new ArrayList<>()).add(results.get(i));
-            }
+            Map<String, List<ComparisonResult>> byLine = ResultGrouping.byProductLine(results);
             new ExcelReportGenerator().generateAndWriteBatch(byLine, reportFile);
         } finally {
             reportFile.delete();

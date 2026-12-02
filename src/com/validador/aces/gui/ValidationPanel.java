@@ -36,23 +36,25 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
+import com.validador.aces.comparison.BatchSummary;
 import com.validador.aces.comparison.Comparator;
+import com.validador.aces.comparison.ResultGrouping;
 import com.validador.aces.models.Application;
 import com.validador.aces.models.Catalog;
 import com.validador.aces.models.ComparisonResult;
-import com.validador.aces.models.ValidationError;
 import com.validador.aces.reporting.ExcelReportGenerator;
-import com.validador.aces.validation.AttributeValidator;
 
 /**
  * Panel de resultados de auditoría ACES.
  *
  * <p>Se activa cuando el usuario hace clic en "Ejecutar auditoría". Muestra:</p>
  * <ul>
- *   <li>Métricas agregadas: aplicaciones auditadas, compliance promedio,
- *       con errores, sin clasificar.</li>
- *   <li>Tabla con el detalle de atributos faltantes (una fila por error),
- *       limitada al máximo configurado en el diálogo de Configuración
+ *   <li>Métricas agregadas ({@code BatchSummary}, las mismas del reporte):
+ *       total, 100 % compliant, con faltantes, sin clasificar, sin requeridos
+ *       (N/A) y compliance promedio.</li>
+ *   <li>Tabla con el detalle ({@link ResultTableRows}): atributos requeridos
+ *       faltantes, valores sospechosos y aplicaciones sin clasificar, limitada
+ *       al máximo configurado en el diálogo de Configuración
  *       ({@link ConfigDialog#getMaxTableRows()}, por defecto 10 000) para no saturar la UI.</li>
  *   <li>Botón de exportación que genera el reporte Excel mediante
  *       {@link ExcelReportGenerator#generateAndWriteBatch}.</li>
@@ -68,16 +70,22 @@ public class ValidationPanel extends JPanel {
     private final MainWindow window;
 
     // ── Métricas ──────────────────────────────────────────────────────────
-    private final JLabel metricTotal       = metric("—");
-    private final JLabel metricCompliant   = metric("—");
-    private final JLabel metricErrors      = metric("—");
-    private final JLabel metricUnclassified= metric("—");
-    private final JLabel metricAvg         = metric("—");
+    // Las cuatro categorías (100 %, con faltantes, sin clasificar, N/A) suman el total
+    private final JLabel metricTotal         = metric("—");
+    private final JLabel metricCompliant     = metric("—");
+    private final JLabel metricMissing       = metric("—");
+    private final JLabel metricUnclassified  = metric("—");
+    private final JLabel metricNotApplicable = metric("—");
+    private final JLabel metricAvg           = metric("—");
 
     // ── Tabla de errores ──────────────────────────────────────────────────
     private final DefaultTableModel tableModel;
     private final JTable            table;
     private final JLabel            lblTableTitle = new JLabel();
+
+    // ── Acciones sobre los resultados (desactivadas durante una operación larga) ──
+    private final JButton btnExport = new Ui.Button("Exportar reporte", Ui.Kind.PRIMARY);
+    private final JButton btnNew    = new Ui.Button("Nueva auditoría",  Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
 
     // ── Estado ────────────────────────────────────────────────────────────
     private final com.validador.aces.comparison.Comparator comparator = new com.validador.aces.comparison.Comparator("auditoria");
@@ -95,14 +103,11 @@ public class ValidationPanel extends JPanel {
     public ValidationPanel(MainWindow window) {
         this.window = window;
         window.registerPanel(MainWindow.CARD_RESULTS, this);
-        window.getBtnRun().addActionListener(e -> {
-            window.showCard(MainWindow.CARD_RESULTS);
-            startValidation();
-        });
+        window.getBtnRun().addActionListener(e -> startValidation());
 
         // Tabla
         tableModel = new DefaultTableModel(
-            new String[]{"Aplicación", "Línea de Producto", "Atributo Faltante", "Estado"}, 0) {
+            new String[]{"Aplicación", "Línea de Producto", "Atributo", "Estado"}, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
         table = buildTable();
@@ -119,6 +124,15 @@ public class ValidationPanel extends JPanel {
 
         // Si cambia el catálogo o el ACES, los resultados mostrados dejan de ser válidos
         window.addResultsInvalidatedListener(this::resetResults);
+        // Exportar y Nueva auditoría no están disponibles mientras corre otra operación
+        window.getSession().addStateListener(this::updateButtons);
+        updateButtons();
+    }
+
+    private void updateButtons() {
+        boolean idle = !window.getSession().isOperationInProgress();
+        btnExport.setEnabled(idle);
+        btnNew.setEnabled(idle);
     }
 
     /**
@@ -196,11 +210,12 @@ public class ValidationPanel extends JPanel {
         // ── Métricas: una tarjeta por indicador ───────────────────────────
         JPanel metricsRow = new JPanel(new GridLayout(1, 0, MainWindow.px(14), 0));
         metricsRow.setOpaque(false);
-        metricsRow.add(metricBox("Total",            metricTotal,        MainWindow.MINE_SHAFT));
-        metricsRow.add(metricBox("100% compliant",   metricCompliant,    MainWindow.SCI_BLUE));
-        metricsRow.add(metricBox("Con errores",      metricErrors,       MainWindow.C_ERROR));
-        metricsRow.add(metricBox("Sin clasificar",   metricUnclassified, MainWindow.MID_GRAY));
-        metricsRow.add(metricBox("Compliance prom.", metricAvg,          MainWindow.FLUSH_ORANGE));
+        metricsRow.add(metricBox("Total",                metricTotal,         MainWindow.MINE_SHAFT));
+        metricsRow.add(metricBox("100% compliant",       metricCompliant,     MainWindow.SCI_BLUE));
+        metricsRow.add(metricBox("Con faltantes",        metricMissing,       MainWindow.C_ERROR));
+        metricsRow.add(metricBox("Sin clasificar",       metricUnclassified,  MainWindow.MID_GRAY));
+        metricsRow.add(metricBox("Sin requeridos (N/A)", metricNotApplicable, MainWindow.MID_GRAY));
+        metricsRow.add(metricBox("Compliance prom.",     metricAvg,           MainWindow.FLUSH_ORANGE));
 
         // ── Tabla ─────────────────────────────────────────────────────────
         lblTableTitle.setFont(MainWindow.font(Font.BOLD, 12));
@@ -213,18 +228,17 @@ public class ValidationPanel extends JPanel {
         Ui.Card tableCard = Ui.tableCard(table, lblTableTitle);
 
         // ── Botones ───────────────────────────────────────────────────────
-        JButton btnExport = new Ui.Button("Exportar reporte", Ui.Kind.PRIMARY);
         JButton btnStats  = new Ui.Button("Estadísticas",     Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
-        JButton btnNew    = new Ui.Button("Nueva auditoría",  Ui.Kind.OUTLINE, MainWindow.SCI_BLUE);
         btnExport.setPreferredSize(new Dimension(MainWindow.px(190), MainWindow.px(40)));
         btnStats.setPreferredSize(new Dimension(MainWindow.px(150), MainWindow.px(40)));
         btnNew.setPreferredSize(new Dimension(MainWindow.px(160), MainWindow.px(40)));
 
         btnExport.addActionListener(e -> exportReport());
         btnStats.addActionListener(e -> window.showCard(StatisticsPanel.CARD_NAME));
+        // El catálogo ya está cargado: la siguiente auditoría empieza por el ACES
         btnNew.addActionListener(e -> {
-            window.showCard(MainWindow.CARD_WELCOME);
-            window.setStatus("Listo para una nueva auditoría.");
+            window.showCard(MainWindow.CARD_ACES);
+            window.setStatus("Elija el siguiente archivo ACES.");
         });
 
         // ── Composición ───────────────────────────────────────────────────
@@ -278,8 +292,10 @@ public class ValidationPanel extends JPanel {
                 super.getTableCellRendererComponent(tbl, val, sel, foc, row, col);
                 String v = val != null ? val.toString() : "";
                 if (!sel) {
-                    if ("Faltante".equals(v))      setForeground(MainWindow.C_ERROR);
-                    else if ("Sin clasificar".equals(v)) setForeground(MainWindow.MID_GRAY);
+                    if (ResultTableRows.STATUS_MISSING.equals(v))           setForeground(MainWindow.C_ERROR);
+                    else if (ResultTableRows.STATUS_UNCLASSIFIED.equals(v)) setForeground(MainWindow.MID_GRAY);
+                    // Valor sospechoso: color propio (contraste ≈ 5,7:1 sobre blanco)
+                    else if (ResultTableRows.isSuspiciousStatus(v))         setForeground(MainWindow.CHELSEA_GEM);
                     else setForeground(MainWindow.MINE_SHAFT);
                 }
                 setFont(MainWindow.font(Font.BOLD, 12));
@@ -293,22 +309,23 @@ public class ValidationPanel extends JPanel {
     // ── Lógica de validación ──────────────────────────────────────────────
 
     private void startValidation() {
-        switchState(ST_RUNNING);
-        tableModel.setRowCount(0);
-        window.setStatus("Ejecutando auditoría…  Por favor espere.");
-        window.setButtonsEnabled(false);
-
-        final Catalog            catalog = window.getLoadedCatalog();
-        final List<Application>  apps    = window.getLoadedApplications();
+        final AuditSession       session = window.getSession();
+        final Catalog            catalog = session.getCatalog();
+        final List<Application>  apps    = session.getApplications();
 
         if (catalog == null || apps == null) {
             JOptionPane.showMessageDialog(window,
                 "Cargue el catálogo y el archivo ACES antes de ejecutar la auditoría.",
                 "Datos incompletos", JOptionPane.WARNING_MESSAGE);
-            switchState(ST_IDLE);
-            window.setButtonsEnabled(true);
             return;
         }
+        // Una sola operación a la vez: un segundo clic (o un clic durante una carga) no hace nada
+        if (!session.tryBeginOperation()) return;
+
+        window.showCard(MainWindow.CARD_RESULTS);
+        switchState(ST_RUNNING);
+        tableModel.setRowCount(0);
+        window.setStatus("Ejecutando auditoría…  Por favor espere.");
 
         new SwingWorker<List<ComparisonResult>, Void>() {
             @Override
@@ -320,8 +337,14 @@ public class ValidationPanel extends JPanel {
             protected void done() {
                 try {
                     List<ComparisonResult> results = get();
-                    buildResultsMap(results, apps);
-                    populateUI(results, apps);
+                    if (session.getApplications() != apps || session.getCatalog() != catalog) {
+                        // No debería pasar (los archivos no cambian durante una operación),
+                        // pero no se muestran resultados de archivos que ya no están cargados
+                        switchState(ST_IDLE);
+                        return;
+                    }
+                    buildResultsMap(results);
+                    populateUI(results);
                     window.setLastComparisonResults(lastByProductLine);
                     com.validador.aces.models.AuditReport audit = comparator.getLastAuditReport();
                     if (audit != null) window.addAuditReport(audit);
@@ -334,92 +357,49 @@ public class ValidationPanel extends JPanel {
                     window.setStatus("✘  Error durante la auditoría.", MainWindow.C_ERROR);
                     switchState(ST_IDLE);
                 } finally {
-                    window.setButtonsEnabled(true);
+                    session.endOperation();
                 }
             }
         }.execute();
     }
 
-    private void buildResultsMap(List<ComparisonResult> results, List<Application> apps) {
+    /** Agrupa por la línea que resolvió el comparador (las grafías del mismo producto van juntas). */
+    private void buildResultsMap(List<ComparisonResult> results) {
         lastResults = results;
-        lastByProductLine = new LinkedHashMap<>();
-        for (int i = 0; i < results.size(); i++) {
-            String key = apps.get(i).getProductName();
-            if (key == null || key.trim().isEmpty()) key = "(sin producto)";
-            lastByProductLine.computeIfAbsent(key, k -> new ArrayList<>()).add(results.get(i));
-        }
+        lastByProductLine = ResultGrouping.byProductLine(results);
     }
 
-    private void populateUI(List<ComparisonResult> results, List<Application> apps) {
-        int total = results.size(), compliant = 0, withErrors = 0, unclassified = 0;
-        double sumCompliance = 0;
-        int applicableCount = 0;
+    private void populateUI(List<ComparisonResult> results) {
+        // La tabla siempre refleja solo la última auditoría
+        tableModel.setRowCount(0);
 
         // Tope de filas de la tabla: se lee una vez por renderizado (no por fila)
         final int maxRows = ConfigDialog.getMaxTableRows();
+        // Faltantes, valores sospechosos y sin clasificar, en el orden del ACES
+        ResultTableRows table = ResultTableRows.build(results, maxRows);
 
-        List<Object[]> rows = new ArrayList<>();
-        for (int i = 0; i < results.size(); i++) {
-            ComparisonResult r = results.get(i);
-            boolean isUnclassified = !r.getWarnings().isEmpty() &&
-                r.getWarnings().stream().anyMatch(w ->
-                    AttributeValidator.PRODUCT_LINE_NOT_FOUND.equals(w.getCode()));
-
-            if (isUnclassified) {
-                unclassified++;
-                if (rows.size() < maxRows) {
-                    rows.add(new Object[]{
-                        apps.get(i).getName(),
-                        apps.get(i).getProductName() != null ? apps.get(i).getProductName() : "-",
-                        "-",
-                        "Sin clasificar"
-                    });
-                }
-            } else if (!r.isApplicable()) {
-                // Sin atributos requeridos: N/A, no cuenta en promedio ni en 100 % compliant
-                continue;
-            } else if (r.getErrorCount() > 0) {
-                sumCompliance += r.getCompliancePercentage();
-                applicableCount++;
-                withErrors++;
-                for (ValidationError err : r.getErrors()) {
-                    if (!AttributeValidator.MISSING_REQUIRED_ATTRIBUTE.equals(err.getCode())) continue;
-                    if (rows.size() < maxRows) {
-                        rows.add(new Object[]{
-                            apps.get(i).getName(),
-                            err.getProductLine() != null ? err.getProductLine() : "-",
-                            err.getAttributeName() != null ? err.getAttributeName() : "-",
-                            "Faltante"
-                        });
-                    }
-                }
-            } else {
-                sumCompliance += r.getCompliancePercentage();
-                applicableCount++;
-                compliant++;
-            }
-        }
-
-        // Promedio solo sobre aplicaciones clasificadas y con atributos requeridos
-        String avg = applicableCount > 0 ? String.format("%.1f%%", sumCompliance / applicableCount) : "N/A";
-
-        // Métricas
-        metricTotal.setText(fmt(total));
-        metricCompliant.setText(fmt(compliant));
-        metricErrors.setText(fmt(withErrors));
-        metricUnclassified.setText(fmt(unclassified));
-        metricAvg.setText(avg);
+        // Métricas: las mismas del resumen del reporte; las cuatro categorías suman el total
+        BatchSummary summary = BatchSummary.of(lastByProductLine);
+        metricTotal.setText(fmt(summary.getTotal()));
+        metricCompliant.setText(fmt(summary.getFullCompliance()));
+        metricMissing.setText(fmt(summary.getWithMissing()));
+        metricUnclassified.setText(fmt(summary.getUnclassified()));
+        metricNotApplicable.setText(fmt(summary.getNotApplicable()));
+        metricAvg.setText(summary.getAverageComplianceLabel());
 
         // Tabla
-        for (Object[] row : rows) tableModel.addRow(row);
+        for (Object[] row : table.getRows()) tableModel.addRow(row);
 
-        if (rows.isEmpty()) {
+        if (table.getTotalCount() == 0) {
             lblTableTitle.setText("✔  Ningún atributo faltante — todas las aplicaciones clasificadas cumplen con los atributos requeridos.");
             lblTableTitle.setForeground(MainWindow.SCI_BLUE);
         } else {
-            int shown = Math.min(rows.size(), maxRows);
-            lblTableTitle.setText(fmt(shown) + " registros" +
-                (rows.size() >= maxRows ? "  (mostrando primeros " + fmt(maxRows) + ")" : ""));
+            // Desglose del lote completo (los conteos no dependen del máximo de filas)
+            lblTableTitle.setText(count(table.getTotalCount(), "registro", "registros") + ": "
+                + count(table.getMissingCount(), "faltante", "faltantes") + " · "
+                + count(table.getSuspiciousCount(), "valor sospechoso", "valores sospechosos") + " · "
+                + fmt(table.getUnclassifiedCount()) + " sin clasificar"
+                + (table.isTruncated() ? "  (mostrando los primeros " + fmt(table.getRows().size()) + ")" : ""));
             lblTableTitle.setForeground(MainWindow.MID_GRAY);
         }
     }
@@ -427,6 +407,8 @@ public class ValidationPanel extends JPanel {
     // ── Exportación ───────────────────────────────────────────────────────
 
     private void exportReport() {
+        final AuditSession session = window.getSession();
+        if (session.isOperationInProgress()) return;
         if (lastByProductLine == null || lastByProductLine.isEmpty()) {
             JOptionPane.showMessageDialog(window, "No hay resultados para exportar.",
                 "Sin datos", JOptionPane.INFORMATION_MESSAGE);
@@ -472,8 +454,9 @@ public class ValidationPanel extends JPanel {
         }
 
         final File finalOut = outputFile;
+        // Una sola operación a la vez (los diálogos de arriba no cuentan como operación)
+        if (!session.tryBeginOperation()) return;
         window.setStatus("Generando reporte Excel…");
-        window.setButtonsEnabled(false);
 
         final Map<String, List<ComparisonResult>> snapshot = new LinkedHashMap<>(lastByProductLine);
 
@@ -498,7 +481,7 @@ public class ValidationPanel extends JPanel {
                 } catch (Exception ex) {
                     window.setStatus("✘  Error inesperado.", MainWindow.C_ERROR);
                 } finally {
-                    window.setButtonsEnabled(true);
+                    session.endOperation();
                 }
             }
         }.execute();
@@ -548,6 +531,8 @@ public class ValidationPanel extends JPanel {
         JLabel lbl = new JLabel(label.toUpperCase(new Locale("es", "ES")));
         lbl.setFont(MainWindow.font(Font.BOLD, 10));
         lbl.setForeground(MainWindow.MID_GRAY);
+        // Con la ventana estrecha la etiqueta puede cortarse: el texto completo queda en el tooltip
+        lbl.setToolTipText(label);
 
         JPanel inner = new JPanel(new BorderLayout(0, MainWindow.px(6)));
         inner.setOpaque(false);
@@ -561,5 +546,10 @@ public class ValidationPanel extends JPanel {
 
     private static String fmt(int n) {
         return NumberFormat.getNumberInstance(new Locale("es", "ES")).format(n);
+    }
+
+    /** "1 faltante", "3 faltantes". */
+    private static String count(int n, String singular, String plural) {
+        return fmt(n) + " " + (n == 1 ? singular : plural);
     }
 }

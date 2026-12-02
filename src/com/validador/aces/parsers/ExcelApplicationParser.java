@@ -126,7 +126,7 @@ public class ExcelApplicationParser extends ApplicationParser {
             }
             List<Application> applications = new ArrayList<>();
             try (Stream<Row> rows = sheetOpt.get().openStream()) {
-                processRows(rows.iterator(), applications, headersOfInterest);
+                processRows(rows.iterator(), applications, headersOfInterest, targetSheet);
             }
             return applications;
         } catch (IOException e) {
@@ -200,10 +200,21 @@ public class ExcelApplicationParser extends ApplicationParser {
 
     // ── Procesado de filas ─────────────────────────────────────────────────
 
+    /**
+     * Lee el encabezado y las aplicaciones. Un error inesperado en una fila se
+     * convierte en {@link ParseException} que dice la fila (o, si la hoja deja de
+     * poder leerse, después de qué fila).
+     */
     private void processRows(java.util.Iterator<Row> rows, List<Application> applications,
-                             Set<String> headersOfInterest) throws ParseException {
-        if (!rows.hasNext()) return;
-        HeaderColumns columns = readHeaderColumns(rows.next());
+                             Set<String> headersOfInterest, String sheetName) throws ParseException {
+        Row headerRow = ExcelRows.next(rows, sheetName, 0);
+        if (headerRow == null) return;
+        HeaderColumns columns;
+        try {
+            columns = readHeaderColumns(headerRow);
+        } catch (RuntimeException e) {
+            throw ExcelRows.rowError(sheetName, headerRow, e);
+        }
         String missing = missingRequired(columns);
         if (missing != null) {
             throw new ParseException(
@@ -215,9 +226,17 @@ public class ExcelApplicationParser extends ApplicationParser {
         Map<String, Integer> attributeColumns = selectAttributeColumns(columns, headersOfInterest);
 
         int skipped = 0;
-        while (rows.hasNext()) {
-            Application app = buildApplication(rows.next(), columns, attributeColumns);
+        int lastRowRead = headerRow.getRowNum();
+        Row row;
+        while ((row = ExcelRows.next(rows, sheetName, lastRowRead)) != null) {
+            Application app;
+            try {
+                app = buildApplication(row, columns, attributeColumns);
+            } catch (RuntimeException e) {
+                throw ExcelRows.rowError(sheetName, row, e);
+            }
             if (app != null) applications.add(app); else skipped++;
+            lastRowRead = row.getRowNum();
         }
         skippedRowCount = skipped;
         if (skipped > 0) {
