@@ -154,7 +154,8 @@ public final class ExcelReportGeneratorTest {
             boolean title = false, row = false;
             try (ReadableWorkbook wb = new ReadableWorkbook(tmp);
                  java.util.stream.Stream<org.dhatim.fastexcel.reader.Row> rows =
-                     wb.findSheet(ExcelReportGenerator.REPORT_SHEET_NAME).get().openStream()) {
+                     wb.findSheet(ExcelReportGenerator.sheetNameFor(ExcelReportGenerator.SUSPICIOUS_VALUES_SECTION))
+                         .get().openStream()) {
                 for (org.dhatim.fastexcel.reader.Row r : (Iterable<org.dhatim.fastexcel.reader.Row>) rows::iterator) {
                     if (ExcelReportGenerator.SUSPICIOUS_VALUES_SECTION.equals(r.getCellText(0))) title = true;
                     if ("EngineLiters".equals(r.getCellText(2)) && "Error de Excel".equals(r.getCellText(3))
@@ -180,12 +181,14 @@ public final class ExcelReportGeneratorTest {
             Assert.assertTrue(tmp.exists() && tmp.length() > 0,
                 "El archivo de reporte debe existir y no estar vacío");
             try (ReadableWorkbook wb = new ReadableWorkbook(tmp)) {
-                java.util.Optional<org.dhatim.fastexcel.reader.Sheet> sheet =
-                    wb.findSheet(ExcelReportGenerator.REPORT_SHEET_NAME);
-                Assert.assertTrue(sheet.isPresent(),
-                    "El Excel debe contener la hoja '" + ExcelReportGenerator.REPORT_SHEET_NAME + "'");
-                Assert.assertTrue(sheet.get().read().size() > 0,
-                    "La hoja del reporte no debe estar vacía");
+                // Reporte individual: una hoja para el resumen y otra para los faltantes
+                Assert.assertEquals(2L, wb.getSheets().count(),
+                    "El reporte individual debe tener 2 hojas (una por sección)");
+                java.util.Optional<org.dhatim.fastexcel.reader.Sheet> summary =
+                    wb.findSheet(ExcelReportGenerator.sheetNameFor("Resumen Ejecutivo"));
+                Assert.assertTrue(summary.isPresent(), "Debe existir la hoja del resumen");
+                Assert.assertTrue(summary.get().read().size() > 0,
+                    "La hoja del resumen no debe estar vacía");
             }
         } finally { tmp.delete(); }
     }
@@ -246,8 +249,8 @@ public final class ExcelReportGeneratorTest {
 
     private static void assertIsValidReport(File file, String label) throws Exception {
         try (ReadableWorkbook wb = new ReadableWorkbook(file)) {
-            Assert.assertTrue(wb.findSheet(ExcelReportGenerator.REPORT_SHEET_NAME).isPresent(),
-                label + ": debe contener la hoja '" + ExcelReportGenerator.REPORT_SHEET_NAME + "'");
+            Assert.assertTrue(wb.findSheet(ExcelReportGenerator.sheetNameFor("Resumen Ejecutivo")).isPresent(),
+                label + ": debe contener la hoja del resumen");
         }
     }
 

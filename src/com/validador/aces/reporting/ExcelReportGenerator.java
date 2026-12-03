@@ -58,8 +58,11 @@ import com.validador.aces.validation.ValueQuality;
  */
 public class ExcelReportGenerator extends ReportGenerator {
 
-    /** Nombre de la hoja Excel donde se escribe el reporte. */
+    /** Nombre de la hoja de respaldo, usada solo si el reporte no tiene secciones. */
     public static final String REPORT_SHEET_NAME = "Reporte Auditoria ACES";
+
+    /** Límite de caracteres que Excel admite en el nombre de una hoja. */
+    private static final int MAX_SHEET_NAME_LENGTH = 31;
 
     /** Título de la sección de estadísticas agregadas por línea de producto. */
     public static final String PRODUCT_LINE_STATS_SECTION = "Estadisticas por Linea de Producto";
@@ -72,6 +75,16 @@ public class ExcelReportGenerator extends ReportGenerator {
 
     /** Título de la sección con los valores sospechosos en atributos requeridos. */
     public static final String SUSPICIOUS_VALUES_SECTION = "Valores Sospechosos en Atributos Requeridos";
+
+    /**
+     * Nombres de hoja cortos para los títulos de sección que superan el límite de
+     * Excel o que conviene abreviar. Los demás títulos se usan tal cual.
+     */
+    private static final Map<String, String> SHEET_NAMES = Map.of(
+        MISSING_ATTRIBUTES_SECTION, "Faltantes por Aplicacion",
+        SUSPICIOUS_VALUES_SECTION, "Valores Sospechosos",
+        PRODUCT_LINE_STATS_SECTION, "Estadisticas por Linea",
+        PART_NUMBER_GAPS_SECTION, "Numeros de Parte");
 
     private static final DateTimeFormatter DATE_FORMAT =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -114,7 +127,7 @@ public class ExcelReportGenerator extends ReportGenerator {
      *       (aplicaciones auditadas, 100% compliant, con faltantes, sin
      *       clasificar, N/A, líneas, compliance promedio y valores sospechosos).</li>
      *   <li><b>{@value #MISSING_ATTRIBUTES_SECTION}</b>: una fila por cada
-     *       atributo requerido faltante, con aplicación, producto y atributo.</li>
+     *       atributo requerido faltante, con aplicación, número de parte, producto y atributo.</li>
      *   <li><b>{@value #SUSPICIOUS_VALUES_SECTION}</b>: una fila por cada valor
      *       sospechoso en un requerido (aplicación, línea, atributo, tipo, valor).</li>
      *   <li><b>{@value #PRODUCT_LINE_STATS_SECTION}</b>: métricas agregadas por
@@ -178,6 +191,7 @@ public class ExcelReportGenerator extends ReportGenerator {
             Map<String, List<ComparisonResult>> resultsByProductLine) {
         List<String> headers = new ArrayList<>();
         headers.add("Aplicacion");
+        headers.add("Numero de Parte");
         headers.add("Linea de Producto");
         headers.add("Atributo Faltante");
 
@@ -190,7 +204,9 @@ public class ExcelReportGenerator extends ReportGenerator {
                 for (ValidationError error : r.getErrors()) {
                     if (AttributeValidator.MISSING_REQUIRED_ATTRIBUTE.equals(error.getCode())) {
                         String attr = error.getAttributeName() != null ? error.getAttributeName() : "-";
-                        section.addRow(row(r.getApplicationName(), productLine, attr));
+                        String partNumber = r.getPartNumber() != null && !r.getPartNumber().trim().isEmpty()
+                            ? r.getPartNumber() : "-";
+                        section.addRow(row(r.getApplicationName(), partNumber, productLine, attr));
                         anyMissing = true;
                     }
                 }
@@ -198,7 +214,7 @@ public class ExcelReportGenerator extends ReportGenerator {
         }
 
         if (!anyMissing) {
-            section.addRow(row("-", "-", "Sin atributos requeridos faltantes en el lote"));
+            section.addRow(row("-", "-", "-", "Sin atributos requeridos faltantes en el lote"));
         }
         return section;
     }
@@ -329,6 +345,8 @@ public class ExcelReportGenerator extends ReportGenerator {
     /**
      * Renderiza un {@link Report} a un archivo Excel (.xlsx) con formato
      * visual, en un archivo <strong>separado</strong> del ACES original.
+     * Cada sección del reporte (cada tabla) se escribe en su propia hoja, con
+     * el nombre que devuelve {@link #sheetNameFor(String)}.
      *
      * <p>El archivo de salida nunca debe ser el ACES original: este método
      * escribe un libro nuevo desde cero. Use {@link #defaultReportFileFor(File)}
@@ -362,15 +380,24 @@ public class ExcelReportGenerator extends ReportGenerator {
         try {
             try (OutputStream os = Files.newOutputStream(tmp)) {
                 Workbook workbook = new Workbook(os, "Validador de Atributos ACES", "1.0");
-                Worksheet ws = workbook.newWorksheet(REPORT_SHEET_NAME);
+                List<ReportSection> sections = report.getSections();
 
-                int currentRow = renderTitle(ws, report);
-                for (ReportSection section : report.getSections()) {
-                    currentRow = renderSection(ws, section, currentRow);
-                    currentRow++; // fila en blanco entre secciones
+                if (sections.isEmpty()) {
+                    // Un libro sin hojas no es un .xlsx válido: se escribe al menos el encabezado.
+                    Worksheet ws = workbook.newWorksheet(REPORT_SHEET_NAME);
+                    renderTitle(ws, report);
+                    applyColumnWidths(ws);
+                } else {
+                    // Una hoja por sección (tabla). El encabezado del reporte va solo en la primera.
+                    for (int i = 0; i < sections.size(); i++) {
+                        ReportSection section = sections.get(i);
+                        Worksheet ws = workbook.newWorksheet(sheetNameFor(section.getTitle()));
+                        int startRow = i == 0 ? renderTitle(ws, report) : 0;
+                        renderSection(ws, section, startRow);
+                        applyColumnWidths(ws);
+                    }
                 }
 
-                applyColumnWidths(ws);
                 workbook.finish();
             }
 
@@ -422,6 +449,22 @@ public class ExcelReportGenerator extends ReportGenerator {
     }
 
     // ── Renderizado Excel ─────────────────────────────────────────────────────
+
+    /**
+     * Devuelve el nombre de la hoja donde se escribe una sección del reporte.
+     * Excel rechaza nombres de más de 31 caracteres y con los símbolos
+     * {@code \ / ? * [ ] :}; los títulos conocidos tienen un nombre corto propio.
+     *
+     * @param sectionTitle título de la sección
+     * @return nombre válido para una hoja de Excel
+     */
+    public static String sheetNameFor(String sectionTitle) {
+        String name = SHEET_NAMES.getOrDefault(sectionTitle, sectionTitle)
+            .replaceAll("[\\\\/?*\\[\\]:]", "-");
+        return name.length() > MAX_SHEET_NAME_LENGTH
+            ? name.substring(0, MAX_SHEET_NAME_LENGTH)
+            : name;
+    }
 
     private int renderTitle(Worksheet ws, Report report) {
         ws.value(0, 0, report.getTitle());

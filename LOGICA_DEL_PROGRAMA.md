@@ -148,7 +148,7 @@ Todas las operaciones pesadas (leer Excel, comparar, exportar) corren en un `Swi
 4. **Estadísticas por línea de producto** — aplicaciones, requeridos satisfechos/totales, compliance %, opcionales y números de parte con faltantes.
 5. **Faltantes por número de parte** — requeridos y opcionales que faltan por cada parte.
 
-`writeReportToFile` lo escribe con `fastexcel`; `defaultReportFileFor(acesFile)` propone el nombre de salida a partir del archivo ACES. El export también corre en un `SwingWorker`.
+`writeReportToFile` lo escribe con `fastexcel` con **una hoja por sección** (cada tabla en su pestaña; el nombre lo da `sheetNameFor`, con los nombres cortos de Excel para las secciones largas). `defaultReportFileFor(acesFile)` propone el nombre de salida a partir del archivo ACES. El export también corre en un `SwingWorker`.
 
 La escritura es **atómica**: se escribe a un `.tmp` del mismo directorio y luego reemplaza al destino, de modo que un fallo (o el archivo abierto en Excel) deja intacto un reporte existente. Antes de exportar, `ValidationPanel` rechaza elegir el archivo ACES cargado (`ExcelReportGenerator.isSameFile`) y pide confirmación si el destino ya existe.
 

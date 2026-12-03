@@ -88,9 +88,10 @@ public final class EndToEndTest {
 
             // Verificar que el Excel contiene la hoja esperada
             try (ReadableWorkbook wb = new ReadableWorkbook(reportFile)) {
-                java.util.Optional<Sheet> sheet = wb.findSheet(ExcelReportGenerator.REPORT_SHEET_NAME);
+                String summary = ExcelReportGenerator.sheetNameFor("Resumen Ejecutivo");
+                java.util.Optional<Sheet> sheet = wb.findSheet(summary);
                 Assert.assertTrue(sheet.isPresent(),
-                    "El reporte debe contener la hoja '" + ExcelReportGenerator.REPORT_SHEET_NAME + "'");
+                    "El reporte debe contener la hoja '" + summary + "'");
             }
         } finally {
             reportFile.delete();
