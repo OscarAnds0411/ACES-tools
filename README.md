@@ -94,9 +94,7 @@ Cada paquete tiene su propio `README.md`.
 - [`LOGICA_DEL_PROGRAMA.md`](LOGICA_DEL_PROGRAMA.md): cómo funciona el programa, paso a paso.
 - [`CLAUDE.md`](CLAUDE.md): comandos verificados y convenciones.
 - [`tasks.md`](tasks.md): plan de implementación original (con una sección de estado real al inicio).
-- [`plans/aces-hardening/`](plans/aces-hardening/README.md): plan de mejoras derivado de una auditoría del código.
-- [`plans/aces-hardening-2/`](plans/aces-hardening-2/README.md): segunda ronda de correcciones (catálogo recordado, cambio de ACES, valores sospechosos, métricas comunes), con el perfil de los datos reales.
-- [`plans/mejoras-producto/`](plans/mejoras-producto/README.md): mejoras de producto planificadas.
+- [`plans/PLAN-MAESTRO.md`](plans/PLAN-MAESTRO.md): documento único que reúne los 25 archivos de planes: primera ronda de correcciones (aces-hardening, 9 planes), segunda ronda (aces-hardening-2, 10 planes) y mejoras de producto (2 planes pendientes).
 - [`archive/`](archive/README.md): notas históricas de planificación y puesta en marcha (pueden estar desactualizadas), incluido el análisis de los archivos de entrada.
 
 ## Licencia

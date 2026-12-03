@@ -30,7 +30,7 @@ Interfaz Swing. Punto de entrada: `com.validador.aces.Launcher`, que instala el 
 - **Una operación larga a la vez** (carga de catálogo, carga de ACES, auditoría, exportación): cada una empieza con `session.tryBeginOperation()` y termina con `endOperation()` en el `finally` de `done()`. Los botones se recalculan en el mismo evento, así que un segundo clic ya los encuentra desactivados.
 - Cambiar de catálogo **descarta el ACES** (y sus resultados); cambiar de ACES **descarta los resultados**. Los paneles escuchan a la sesión (`addResultsInvalidatedListener`, `addAcesDiscardedListener`) y vuelven a su estado vacío. El Historial no se toca.
 - Exportar: no permite elegir el archivo ACES cargado, pide confirmación antes de reemplazar un archivo existente y, si falla porque el archivo está abierto en otro programa, lo explica.
-- La lógica sin Swing (`AuditSession`, `AppConfig`, `ResultTableRows`) tiene pruebas automáticas; los paneles se probaron con arneses temporales fuera del repo (ver `plans/aces-hardening-2/README.md`).
+- La lógica sin Swing (`AuditSession`, `AppConfig`, `ResultTableRows`) tiene pruebas automáticas; los paneles se probaron con arneses temporales fuera del repo (ver `plans/PLAN-MAESTRO.md` Parte 2).
 - Para probar la app sin tocar la configuración real: `java -Duser.home=<carpeta temporal> …`.
 
 Ver `LOGICA_DEL_PROGRAMA.md` §4.5–4.7.

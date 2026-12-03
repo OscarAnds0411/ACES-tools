@@ -52,6 +52,6 @@ El proceso termina con código 0 si todo pasa y 1 si algo falla o si una suite n
 
 ## Qué no hay
 
-- Pruebas automáticas de los paneles Swing (sí de la lógica sin Swing de la GUI: `AuditSession`, `AppConfig`, `ResultTableRows`). Los paneles se verificaron con arneses temporales fuera del repo; ver `plans/aces-hardening-2/README.md`.
+- Pruebas automáticas de los paneles Swing (sí de la lógica sin Swing de la GUI: `AuditSession`, `AppConfig`, `ResultTableRows`). Los paneles se verificaron con arneses temporales fuera del repo; ver `plans/PLAN-MAESTRO.md` (Parte 2).
 - Pruebas de `DateFormatValidator`.
 - Integración continua.
